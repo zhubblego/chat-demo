@@ -3,7 +3,7 @@ import type { TranslationMessage } from '../../i18n/index.js'
 import { ApiError } from '../api/client.js'
 import { classifyApiError } from '../api/errors.js'
 import { synthesize, TTS_SAMPLE_RATE } from '../api/speech.js'
-import { getActiveTarget, useSettings } from '../settings.js'
+import { getActiveTarget, getProviderSpeechModel, useSettings } from '../settings.js'
 
 /**
  * 朗读：同一时间只读一条回复。
@@ -105,7 +105,13 @@ export const toggleReadAloud = (
     let lastSource: AudioBufferSourceNode | null = null
     let rest = new Uint8Array(0)
     try {
-      const stream = await synthesize(target, text, ttsVoice, controller.signal)
+      const stream = await synthesize(
+        target,
+        text,
+        ttsVoice,
+        getProviderSpeechModel('tts'),
+        controller.signal
+      )
       const reader = stream.getReader()
       controller.signal.addEventListener('abort', () => void reader.cancel().catch(() => {}))
       for (;;) {

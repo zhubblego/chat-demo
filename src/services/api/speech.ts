@@ -1,10 +1,12 @@
 import { ApiError, fetchModels, request, type ApiTarget } from './client.js'
+import { readServerSentEvents } from './sse.js'
 
 /**
  * 语音接口：
  * - 语音识别优先走 OpenAI 兼容的 chat/completions 音频模型（如 mimo-v2.5-asr 的 input_audio），
  *   找不到这类模型时退回标准的 POST /audio/transcriptions。
- * - 语音合成仍使用 DeepSeek 专有 POST /v1/tools/tts。
+ * - 语音合成优先走 chat/completions 的 TTS 模型（如 mimo-v2.5-tts，流式分片返回 audio.data），
+ *   找不到这类模型时退回 DeepSeek 专有的 POST /v1/tools/tts。
  * 鉴权都用 Authorization: Bearer。
  */
 const apiBase = (target: ApiTarget) => target.baseURL.trim().replace(/\/+$/, '')
@@ -12,6 +14,8 @@ const toolsBaseURL = (target: ApiTarget) => `${apiBase(target)}/v1/tools`
 
 /** 通过 chat/completions 的 input_audio 内容块识别的模型（如 mimo-v2.5-asr） */
 const CHAT_AUDIO_MODEL = /asr/i
+/** 通过 chat/completions 的 audio 字段输出的 TTS 模型（如 mimo-v2.5-tts） */
+const CHAT_TTS_MODEL = /(^|[-_/])tts([-_/]|$)|text[-_]?to[-_]?speech/i
 
 export type TtsVoice = 'stella' | 'tide'
 
@@ -30,16 +34,29 @@ const blobToBase64 = (blob: Blob): Promise<string> =>
     reader.readAsDataURL(blob)
   })
 
-const findRemoteAsrModel = async (
+const base64ToBytes = (data: string): Uint8Array => {
+  const binary = atob(data)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return bytes
+}
+
+const findRemoteModel = async (
   target: ApiTarget,
+  patterns: readonly RegExp[],
   signal?: AbortSignal
 ): Promise<string | undefined> => {
   try {
     const models = await fetchModels(target, signal)
-    return (
-      models.find((model) => CHAT_AUDIO_MODEL.test(model.id))?.id ??
-      models.find((model) => /whisper|transcri|stt/i.test(model.id))?.id
-    )
+    for (const pattern of patterns) {
+      const found = models.find((model) => pattern.test(model.id))
+      if (found) {
+        return found.id
+      }
+    }
+    return undefined
   } catch {
     if (signal?.aborted) {
       throw signal.reason
@@ -131,15 +148,101 @@ export const transcribe = async (
   model: string | undefined,
   signal?: AbortSignal
 ): Promise<string> => {
-  const selected = model ?? (await findRemoteAsrModel(target, signal))
+  const selected =
+    model ??
+    (await findRemoteModel(
+      target,
+      [CHAT_AUDIO_MODEL, /whisper|transcri|stt/i],
+      signal
+    ))
   if (selected && CHAT_AUDIO_MODEL.test(selected)) {
     return transcribeViaChat(target, audio, selected, signal)
   }
   return transcribeViaAudioEndpoint(target, audio, selected ?? 'whisper-1', signal)
 }
 
-/** 语音合成：返回裸 PCM 字节流；服务端默认过滤代码块、表格、引用标记与长公式 */
-export const synthesize = async (
+/**
+ * 语音合成（OpenAI 兼容 chat/completions TTS 模型）：流式读取 SSE 分片，
+ * 每个分片的 choices[0].delta.audio.data 是 base64 裸 PCM，解码后按顺序产出。
+ */
+const synthesizeViaChat = async (
+  target: ApiTarget,
+  text: string,
+  model: string,
+  signal: AbortSignal
+): Promise<ReadableStream<Uint8Array>> => {
+  const response = await request(`${apiBase(target)}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${target.apiKey}`,
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    },
+    body: JSON.stringify({
+      model,
+      stream: true,
+      messages: [{ role: 'assistant', content: text }],
+    }),
+    signal,
+  })
+  const contentType = response.headers.get('Content-Type') ?? ''
+  if (!response.body || !contentType.includes('text/event-stream')) {
+    throw new ApiError('protocol', await response.text().catch(() => ''))
+  }
+  const body = response.body
+  let iterator: AsyncGenerator<Uint8Array, void, unknown> | null = null
+
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (iterator === null) {
+        iterator = (async function* () {
+          for await (const { data } of readServerSentEvents(body, signal)) {
+            const trimmed = data.trim()
+            if (trimmed.length === 0) {
+              continue
+            }
+            if (trimmed === '[DONE]') {
+              return
+            }
+            let chunk: unknown
+            try {
+              chunk = JSON.parse(trimmed)
+            } catch {
+              continue
+            }
+            if (typeof chunk !== 'object' || chunk === null) {
+              continue
+            }
+            const record = chunk as {
+              error?: { message?: string }
+              choices?: Array<{
+                delta?: { audio?: { data?: unknown } | null }
+              }>
+            }
+            if (record.error?.message) {
+              throw new ApiError('stream', record.error.message)
+            }
+            const audio = record.choices?.[0]?.delta?.audio
+            if (typeof audio?.data === 'string' && audio.data.length > 0) {
+              yield base64ToBytes(audio.data)
+            }
+          }
+        })()
+      }
+      const next = await iterator.next()
+      if (next.done) {
+        controller.close()
+      } else {
+        controller.enqueue(next.value)
+      }
+    },
+    async cancel() {
+      await iterator?.return()
+    },
+  })
+}
+
+const synthesizeViaTools = async (
   target: ApiTarget,
   text: string,
   voice: TtsVoice,
@@ -155,4 +258,19 @@ export const synthesize = async (
     throw new ApiError('protocol', await response.text())
   }
   return response.body
+}
+
+/** 语音合成：返回裸 PCM 字节流；优先使用 OpenAI 兼容的 TTS 模型 */
+export const synthesize = async (
+  target: ApiTarget,
+  text: string,
+  voice: TtsVoice,
+  model: string | undefined,
+  signal: AbortSignal
+): Promise<ReadableStream<Uint8Array>> => {
+  const selected = model ?? (await findRemoteModel(target, [CHAT_TTS_MODEL], signal))
+  if (selected) {
+    return synthesizeViaChat(target, text, selected, signal)
+  }
+  return synthesizeViaTools(target, text, voice, signal)
 }
