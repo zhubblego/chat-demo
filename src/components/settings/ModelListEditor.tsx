@@ -1,5 +1,9 @@
 import { useState } from 'react'
-import { fetchModels as fetchRemoteModels, type ApiTarget, type RemoteModel } from '../../services/api/client.js'
+import {
+  fetchModels as fetchRemoteModels,
+  type ApiTarget,
+  type RemoteModel,
+} from '../../services/api/client.js'
 import type { ProviderModel } from '../../services/settings.js'
 import { useTranslate } from '../../i18n/index.js'
 import { Modal } from '../base/Modal.js'
@@ -85,7 +89,9 @@ export const ModelListEditor = ({
     setQuery('')
   }
 
-  const configuredIds = new Set(models.map((model) => model.id.trim()).filter((id) => id.length > 0))
+  const configuredIds = new Set(
+    models.map((model) => model.id.trim()).filter((id) => id.length > 0)
+  )
   const pickedByDefault = (id: string) => configuredIds.size === 0 || configuredIds.has(id)
   const isPicked = (id: string) => pickedByDefault(id) !== flipped.has(id)
 
@@ -222,69 +228,69 @@ export const ModelListEditor = ({
         </button>
       </div>
       {candidates !== undefined ? (
-      <Modal
-        onClose={closePicker}
-        title={t('fetchTitle')}
-        className={styles.fetchDialog}
-        footer={
-          <>
-            <button type="button" className={styles.secondaryButton} onClick={closePicker}>
-              {t('cancel')}
-            </button>
+        <Modal
+          onClose={closePicker}
+          title={t('fetchTitle')}
+          className={styles.fetchDialog}
+          footer={
+            <>
+              <button type="button" className={styles.secondaryButton} onClick={closePicker}>
+                {t('cancel')}
+              </button>
+              <button
+                type="button"
+                className={styles.primaryButton}
+                disabled={emptiesList}
+                title={emptiesList ? t('fetchKeepOne') : undefined}
+                onClick={adoptPicked}
+              >
+                {t('fetchAdopt')}
+              </button>
+            </>
+          }
+        >
+          <p className={styles.description}>{t('fetchDescription')}</p>
+          <div className={styles.candidateToolbar}>
+            <input
+              className={`${styles.input} ${styles.candidateSearch}`}
+              type="search"
+              value={query}
+              placeholder={t('fetchSearch')}
+              aria-label={t('fetchSearch')}
+              onChange={(event) => setQuery(event.target.value)}
+            />
             <button
               type="button"
-              className={styles.primaryButton}
-              disabled={emptiesList}
-              title={emptiesList ? t('fetchKeepOne') : undefined}
-              onClick={adoptPicked}
+              className={styles.ghostButton}
+              disabled={visibleCandidates.length === 0}
+              onClick={toggleVisible}
             >
-              {t('fetchAdopt')}
+              {allVisiblePicked ? t('fetchDeselectAll') : t('fetchSelectAll')}
             </button>
-          </>
-        }
-      >
-        <p className={styles.description}>{t('fetchDescription')}</p>
-        <div className={styles.candidateToolbar}>
-          <input
-            className={`${styles.input} ${styles.candidateSearch}`}
-            type="search"
-            value={query}
-            placeholder={t('fetchSearch')}
-            aria-label={t('fetchSearch')}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          <button
-            type="button"
-            className={styles.ghostButton}
-            disabled={visibleCandidates.length === 0}
-            onClick={toggleVisible}
-          >
-            {allVisiblePicked ? t('fetchDeselectAll') : t('fetchSelectAll')}
-          </button>
-        </div>
-        {visibleCandidates.length === 0 ? (
-          <p className={styles.candidateEmpty} role="status">
-            {t('fetchNoMatches')}
-          </p>
-        ) : (
-          <ul className={styles.candidateList}>
-            {visibleCandidates.map((candidate) => (
-              <li key={candidate.id}>
-                <label className={styles.candidateLabel}>
-                  <input
-                    type="checkbox"
-                    checked={isPicked(candidate.id)}
-                    onChange={() => toggle(candidate.id)}
-                  />
-                  <span className={styles.candidateId} title={candidate.name ?? candidate.id}>
-                    {candidate.id}
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Modal>
+          </div>
+          {visibleCandidates.length === 0 ? (
+            <p className={styles.candidateEmpty} role="status">
+              {t('fetchNoMatches')}
+            </p>
+          ) : (
+            <ul className={styles.candidateList}>
+              {visibleCandidates.map((candidate) => (
+                <li key={candidate.id}>
+                  <label className={styles.candidateLabel}>
+                    <input
+                      type="checkbox"
+                      checked={isPicked(candidate.id)}
+                      onChange={() => toggle(candidate.id)}
+                    />
+                    <span className={styles.candidateId} title={candidate.name ?? candidate.id}>
+                      {candidate.id}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Modal>
       ) : null}
     </section>
   )

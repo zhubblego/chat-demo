@@ -158,7 +158,10 @@ const pickFirstModel = (providers: Provider[]): ActiveModel | null => {
   return provider && model ? { provider: provider.id, model: model.id } : null
 }
 
-const findModel = (providers: Provider[], active: ActiveModel | null): ProviderModel | undefined => {
+const findModel = (
+  providers: Provider[],
+  active: ActiveModel | null
+): ProviderModel | undefined => {
   if (!active) {
     return undefined
   }
@@ -203,7 +206,9 @@ export const getProvider = (id: string | null | undefined): Provider | undefined
 export const getActiveProvider = (): Provider | undefined => {
   const { providers, activeModel } = useSettings.getState()
   return (
-    (activeModel ? providers.find((provider) => provider.id === activeModel.provider) : undefined) ??
+    (activeModel
+      ? providers.find((provider) => provider.id === activeModel.provider)
+      : undefined) ??
     providers.find((provider) => provider.models.length > 0) ??
     providers[0]
   )
@@ -248,9 +253,9 @@ export const addProvider = (provider: Provider) => {
 }
 
 export const updateProvider = (provider: Provider) => {
-  const providers = useSettings.getState().providers.map((item) =>
-    item.id === provider.id ? provider : item
-  )
+  const providers = useSettings
+    .getState()
+    .providers.map((item) => (item.id === provider.id ? provider : item))
   persistProviders(providers)
   const active = useSettings.getState().activeModel
   if (active && !findModel(providers, active)) {
@@ -271,8 +276,14 @@ export const selectModel = (selection: ActiveModel) => {
   const current = useSettings.getState().activeModel
   // 切模型时没有显式给等级就回到 Default，避免沿用上一个模型的档位
   const next: ActiveModel =
-    selection.reasoningEffort === undefined && current?.provider === selection.provider && current.model === selection.model
-      ? { provider: selection.provider, model: selection.model, reasoningEffort: current.reasoningEffort }
+    selection.reasoningEffort === undefined &&
+    current?.provider === selection.provider &&
+    current.model === selection.model
+      ? {
+          provider: selection.provider,
+          model: selection.model,
+          reasoningEffort: current.reasoningEffort,
+        }
       : selection.reasoningEffort === undefined
         ? { provider: selection.provider, model: selection.model }
         : selection

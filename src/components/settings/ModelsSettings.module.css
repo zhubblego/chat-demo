@@ -716,6 +716,7 @@
   flex-direction: column;
   min-width: 240px;
   max-width: min(420px, calc(100vw - 24px));
+  max-height: min(360px, calc(100dvh - 96px));
   padding: 4px;
   overflow: hidden;
   border-radius: var(--ms-radius-lg);

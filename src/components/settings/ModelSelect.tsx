@@ -9,6 +9,7 @@ import {
 } from '../../services/settings.js'
 import { useTranslate } from '../../i18n/index.js'
 import { useAnchoredPosition, useDismiss } from '../base/anchored.js'
+import { initialReasoningEfforts } from './modelForm.js'
 import {
   IconCheckOutline16,
   IconChevronDownOutline14,
@@ -40,8 +41,7 @@ export const ModelSelect = () => {
     HTMLDivElement
   >(open, {
     side: 'bottom',
-    align: 'end',
-    maxHeight: 320,
+    align: 'start',
     minSpace: 160,
     measureKey: `${pane}:${query}:${String(providers.length)}`,
   })
@@ -77,10 +77,12 @@ export const ModelSelect = () => {
           (choice) => choice.providerId === active.provider && choice.model.id === active.model
         )
   const modelName = current ? current.model.name || current.model.id : undefined
-  const reasoning =
-    current?.model.reasoningEfforts && Object.keys(current.model.reasoningEfforts).length > 0
+  // 未在模型选项里配置推理等级的模型也提供默认三档，方便直接在菜单里设置思考强度
+  const reasoning = current
+    ? current.model.reasoningEfforts && Object.keys(current.model.reasoningEfforts).length > 0
       ? current.model.reasoningEfforts
-      : undefined
+      : initialReasoningEfforts()
+    : undefined
   const effectiveEffort =
     reasoning && active?.reasoningEffort && Object.hasOwn(reasoning, active.reasoningEffort)
       ? active.reasoningEffort
@@ -168,7 +170,9 @@ export const ModelSelect = () => {
                     onClick={() => setPane('model')}
                   >
                     <span className={styles.cellLabel}>{t('menuModel')}</span>
-                    <span className={styles.cellValue}>{modelName ?? t('modelSelectFallback')}</span>
+                    <span className={styles.cellValue}>
+                      {modelName ?? t('modelSelectFallback')}
+                    </span>
                     <span className={styles.cellChevron}>
                       <IconChevronRightOutline14 />
                     </span>

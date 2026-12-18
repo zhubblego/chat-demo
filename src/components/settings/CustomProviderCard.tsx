@@ -51,14 +51,17 @@ export const CustomProviderCard = ({
   const baseUrlInvalid = baseURL.length > 0 && !isHttpUrl(normalizedBaseURL)
   const keyFailure = apiKeyFailure(keyDraft)
   const modelFailures = validateModels(models)
-  const modelsInvalid =
-    models.length === 0 || modelFailures.some((failures) => failures.size > 0)
+  const modelsInvalid = models.length === 0 || modelFailures.some((failures) => failures.size > 0)
   const reported = attempt > 0
 
   const unmet = useMemo(() => {
     const missing: string[] = []
-    if (normalizedRoute.length === 0) {missing.push('route')}
-    if (normalizedBaseURL.length === 0) {missing.push('baseURL')}
+    if (normalizedRoute.length === 0) {
+      missing.push('route')
+    }
+    if (normalizedBaseURL.length === 0) {
+      missing.push('baseURL')
+    }
     return missing
   }, [normalizedBaseURL, normalizedRoute])
 
@@ -120,7 +123,13 @@ export const CustomProviderCard = ({
           />
           {routeInvalid || routeTaken || (reported && normalizedRoute.length === 0) ? (
             <p className={styles.error}>
-              {t(routeTaken ? 'customRouteTaken' : routeInvalid ? 'customRouteInvalid' : 'customRouteInvalid')}
+              {t(
+                routeTaken
+                  ? 'customRouteTaken'
+                  : routeInvalid
+                    ? 'customRouteInvalid'
+                    : 'customRouteInvalid'
+              )}
             </p>
           ) : (
             <p className={styles.advancedHint}>{t('customRouteHint')}</p>

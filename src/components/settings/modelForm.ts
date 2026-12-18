@@ -96,7 +96,8 @@ export const validateModels = (models: readonly ProviderModel[]): ModelFailures[
       const entries = Object.entries(model.reasoningEfforts)
       if (
         entries.some(
-          ([level, value]) => level !== 'off' && (typeof value !== 'string' || value.trim().length === 0)
+          ([level, value]) =>
+            level !== 'off' && (typeof value !== 'string' || value.trim().length === 0)
         )
       ) {
         failures.set('reasoning', 'modelReasoningValueRequired')
@@ -141,10 +142,12 @@ export const initialReasoningEfforts = (): Record<string, string> => ({
 
 /** 给推理等级新增一个未使用的档位，优先选已用最高档之后的下一档 */
 export const nextReasoningLevel = (used: readonly string[]): string | undefined => {
-  const highest = Math.max(-1, ...used.map((level) => (REASONING_LEVELS as readonly string[]).indexOf(level)))
+  const highest = Math.max(
+    -1,
+    ...used.map((level) => (REASONING_LEVELS as readonly string[]).indexOf(level))
+  )
   return (
-    REASONING_LEVELS.find(
-      (candidate, index) => index > highest && !used.includes(candidate)
-    ) ?? REASONING_LEVELS.find((candidate) => !used.includes(candidate))
+    REASONING_LEVELS.find((candidate, index) => index > highest && !used.includes(candidate)) ??
+    REASONING_LEVELS.find((candidate) => !used.includes(candidate))
   )
 }

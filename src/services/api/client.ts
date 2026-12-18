@@ -175,10 +175,7 @@ export const uploadFile = async (
 }
 
 /** DELETE {baseURL}/anthropic/v1/files/{file_id} */
-export const deleteFile = async (
-  target: ApiTarget,
-  fileId: string
-): Promise<void> => {
+export const deleteFile = async (target: ApiTarget, fileId: string): Promise<void> => {
   await request(
     `${normalizeBaseURL(target.baseURL)}/anthropic/v1/files/${encodeURIComponent(fileId)}`,
     {
@@ -194,10 +191,7 @@ type OpenAIMessage =
   | { role: 'assistant'; content: string }
 
 /** 把内部 Anthropic 风格消息转成 OpenAI Chat Completions 的消息列表 */
-const toOpenAIMessages = (
-  system: string,
-  messages: readonly MessageParam[]
-): OpenAIMessage[] => {
+const toOpenAIMessages = (system: string, messages: readonly MessageParam[]): OpenAIMessage[] => {
   const result: OpenAIMessage[] = []
   if (system) {
     result.push({ role: 'system', content: system })

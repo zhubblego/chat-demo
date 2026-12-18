@@ -60,7 +60,13 @@ export const ModelReasoningEfforts = ({
   const replaceAt = (current: Entry[], index: number, entry: Entry): Entry[] =>
     current.map((existing, at) => (at === index ? entry : existing))
 
-  const changeLevel = (current: Entry[], index: number, from: string, value: string, to: string) => {
+  const changeLevel = (
+    current: Entry[],
+    index: number,
+    from: string,
+    value: string,
+    to: string
+  ) => {
     const carried = value.length > 0 && value !== from && from !== 'off' && to !== 'off'
     write(replaceAt(current, index, [to, carried ? value : to === 'off' ? '' : to]))
   }
@@ -83,7 +89,7 @@ export const ModelReasoningEfforts = ({
   }
 
   const choicesFor = (level: string): readonly string[] => [
-    ...(REASONING_LEVELS as readonly string[]).includes(level) ? [] : [level],
+    ...((REASONING_LEVELS as readonly string[]).includes(level) ? [] : [level]),
     ...(REASONING_LEVELS as readonly string[]).filter(
       (choice) => choice === level || !used.includes(choice)
     ),
@@ -146,9 +152,7 @@ export const ModelReasoningEfforts = ({
                 className={`${styles.input} ${styles.modelReasoningValueInput}`}
                 type="text"
                 value={value}
-                placeholder={
-                  level === 'off' ? t('modelReasoningOffValuePlaceholder') : level
-                }
+                placeholder={level === 'off' ? t('modelReasoningOffValuePlaceholder') : level}
                 aria-label={`${level} ${t('modelReasoningValue')}`}
                 aria-invalid={level !== 'off' && value.trim().length === 0}
                 disabled={disabled}

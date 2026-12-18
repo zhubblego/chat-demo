@@ -91,11 +91,7 @@ export const ModelProviderSection = () => {
           />
         ) : null}
         {!addOpen && editing === undefined ? (
-          <button
-            type="button"
-            className={styles.addButton}
-            onClick={() => setAddOpen(true)}
-          >
+          <button type="button" className={styles.addButton} onClick={() => setAddOpen(true)}>
             <PlusIcon />
             {t('addProvider')}
           </button>

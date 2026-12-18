@@ -219,7 +219,8 @@ export const zh = {
   modelReasoningLevel: '档位',
   modelReasoningValue: 'API 参数值',
   modelReasoningHelp: '推理等级说明',
-  modelReasoningHelpText: 'API 参数值会写入请求的推理强度字段（reasoning_effort），默认与档位名相同。只有模型支持关闭思考时才添加 Off；Off 的参数值留空时不发送推理字段。',
+  modelReasoningHelpText:
+    'API 参数值会写入请求的推理强度字段（reasoning_effort），默认与档位名相同。只有模型支持关闭思考时才添加 Off；Off 的参数值留空时不发送推理字段。',
   modelReasoningAdd: '添加档位',
   modelReasoningRemove: '删除档位',
   modelReasoningOffValuePlaceholder: '可选',

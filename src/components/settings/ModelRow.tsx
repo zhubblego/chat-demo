@@ -186,7 +186,9 @@ export const ModelRow = ({
                 ariaLabel={t('maxTokens')}
                 onChange={(value) => patch({ maxTokens: value })}
               />
-              {maxTokensFailure ? <span className={styles.error}>{t(maxTokensFailure)}</span> : null}
+              {maxTokensFailure ? (
+                <span className={styles.error}>{t(maxTokensFailure)}</span>
+              ) : null}
             </label>
           </div>
           <fieldset className={styles.modelInputTypes}>

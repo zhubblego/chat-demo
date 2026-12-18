@@ -6,8 +6,7 @@ import { ApiError, request, type ApiTarget } from './client.js'
  * - TTS：POST {baseURL}/v1/tools/tts，返回音频字节流（产出首帧后即返回 200）
  * 鉴权都用 Authorization: Bearer。
  */
-const toolsBaseURL = (target: ApiTarget) =>
-  `${target.baseURL.trim().replace(/\/+$/, '')}/v1/tools`
+const toolsBaseURL = (target: ApiTarget) => `${target.baseURL.trim().replace(/\/+$/, '')}/v1/tools`
 
 export type TtsVoice = 'stella' | 'tide'
 

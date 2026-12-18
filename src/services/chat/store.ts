@@ -263,8 +263,10 @@ const createReply = (): AssistantMessage => {
   const { thinking: thinkingToggle, search } = useSettings.getState()
   const active = getActiveModelConfig()
   const reasoningEnabled =
-    active?.model.reasoningEfforts !== undefined &&
-    active.selection.reasoningEffort !== 'off'
+    (active?.model.reasoningEfforts !== undefined &&
+      Object.keys(active.model.reasoningEfforts).length > 0 &&
+      active.selection.reasoningEffort !== 'off') ||
+    (active?.selection.reasoningEffort !== undefined && active.selection.reasoningEffort !== 'off')
   const thinking = thinkingToggle || reasoningEnabled
   return {
     id: createId(),
@@ -1020,10 +1022,11 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
   const modelId = initial.model ?? active?.model.id ?? provider?.models[0]?.id ?? ''
   const modelConfig = provider?.models.find((model) => model.id === modelId)
   const selectedEffort = initial.reasoningEffort ?? active?.selection.reasoningEffort
-  const effortValue =
-    selectedEffort && modelConfig?.reasoningEfforts?.[selectedEffort]
-      ? modelConfig.reasoningEfforts[selectedEffort]
-      : undefined
+  const effortValue = selectedEffort
+    ? modelConfig?.reasoningEfforts
+      ? modelConfig.reasoningEfforts[selectedEffort] || undefined
+      : selectedEffort
+    : undefined
 
   try {
     if (!target || !modelId) {
@@ -1096,9 +1099,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         if (session && !session.title) {
           const title = request.question.content.trim().replace(/\s+/g, ' ').slice(0, 30)
           if (title) {
-            updateSession(sessionId, (current) =>
-              current.title ? current : { ...current, title }
-            )
+            updateSession(sessionId, (current) => (current.title ? current : { ...current, title }))
           }
         }
         break

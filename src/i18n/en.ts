@@ -182,10 +182,13 @@ export const en = {
   providersEmpty: 'No providers added yet',
   addProvider: 'Add model provider',
   customModelApi: 'Custom model API',
-  addProviderHint: 'Connect a relay, self-hosted service, or other OpenAI-compatible endpoint. Enter the API address, key, and models.',
+  addProviderHint:
+    'Connect a relay, self-hosted service, or other OpenAI-compatible endpoint. Enter the API address, key, and models.',
   customRoute: 'Provider ID',
-  customRouteHint: 'An identifier starting with a lowercase letter that uniquely identifies the provider in requests.',
-  customRouteInvalid: 'Start with a lowercase letter; then use lowercase letters, digits, and hyphens.',
+  customRouteHint:
+    'An identifier starting with a lowercase letter that uniquely identifies the provider in requests.',
+  customRouteInvalid:
+    'Start with a lowercase letter; then use lowercase letters, digits, and hyphens.',
   customRouteTaken: 'Another provider already uses this ID.',
   customDisplayName: 'Display name',
   customApi: 'API protocol',
@@ -228,7 +231,8 @@ export const en = {
   modelReasoningLevel: 'Level',
   modelReasoningValue: 'API value',
   modelReasoningHelp: 'About reasoning effort',
-  modelReasoningHelpText: 'The API value is sent as reasoning_effort and defaults to the level name. Add Off only when the model supports disabling reasoning; leave its value empty to send no reasoning field.',
+  modelReasoningHelpText:
+    'The API value is sent as reasoning_effort and defaults to the level name. Add Off only when the model supports disabling reasoning; leave its value empty to send no reasoning field.',
   modelReasoningAdd: 'Add level',
   modelReasoningRemove: 'Remove level',
   modelReasoningOffValuePlaceholder: 'Optional',
@@ -241,7 +245,8 @@ export const en = {
   fetchNeedsBaseUrl: 'Enter an API address before fetching.',
   fetchEmpty: 'The provider listed no models. Add one manually.',
   fetchTitle: 'Select models',
-  fetchDescription: 'These models are available from the provider. Checked models become the model list.',
+  fetchDescription:
+    'These models are available from the provider. Checked models become the model list.',
   fetchSearch: 'Search models',
   fetchNoMatches: 'No matching models.',
   fetchSelectAll: 'Select all',
