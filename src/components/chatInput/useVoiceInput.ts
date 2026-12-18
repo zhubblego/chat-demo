@@ -80,12 +80,7 @@ export const useVoiceInput = (onText: (text: string) => void) => {
         showToast({ key: 'voiceInputFailed' })
         return
       }
-      const text = await transcribe(
-        target,
-        audio,
-        getProviderSpeechModel('asr'),
-        controller.signal
-      )
+      const text = await transcribe(target, audio, getProviderSpeechModel('asr'), controller.signal)
       if (controller.signal.aborted || operationRef.current !== operation) {
         return
       }

@@ -251,19 +251,15 @@
   min-width: 0;
 }
 
-.collapsedToggles .toggleLabel {
-  display: none;
-}
-
 .toggle {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  width: 34px;
   height: 34px;
-  padding: 0 12px;
-  border-radius: 18px;
+  padding: 0;
+  border-radius: 50%;
   border: 1px solid var(--dsw-alias-border-l2);
   background-color: transparent;
   color: var(--dsw-alias-label-primary);
