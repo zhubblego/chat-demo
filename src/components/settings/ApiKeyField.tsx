@@ -9,7 +9,10 @@ import styles from './Settings.module.css'
 
 /** API Key 的编辑状态：输入框与移动端底部的「确定」按钮共用 */
 export const useApiKeyEditor = () => {
-  const apiKey = useSettings((state) => state.apiKey)
+  const apiKey = useSettings((state) => {
+    const provider = state.providers.find((item) => item.id === state.activeModel?.provider)
+    return provider?.apiKey ?? null
+  })
   const [editing, setEditing] = useState(false)
   const form = useApiKeyForm(() => setEditing(false))
   return { apiKey, editing, setEditing, form, showInput: !apiKey || editing }

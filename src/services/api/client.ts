@@ -1,21 +1,23 @@
 import { translate, type TranslationMessage } from '../../i18n/index.js'
 import { resizeUploadImage } from '../../utils/resizeUploadImage.js'
-import { readMessageEvent } from './parseEvent.js'
 import { readServerSentEvents } from './sse.js'
 import type {
   ApiErrorBody,
   CreateMessageRequest,
   FileObject,
   FilePurpose,
+  MessageParam,
   MessageStreamEvent,
+  MessageUsage,
+  StopReason,
 } from './types.js'
 
-/** 构建期 API 地址，默认 https://api.deepseek.com；本地开发支持开发服务器代理 */
-export const API_ORIGIN = __API_ORIGIN__
-/** Anthropic 兼容接口的前缀 */
-const ANTHROPIC_BASE_URL = `${API_ORIGIN}/anthropic/v1`
-/** 引用 Files API 上传的图片、调用 Anthropic 兼容 Files API 时必须携带 */
+/** Files API 前缀；仅 DeepSeek 风格附件上传使用 */
 const FILES_BETA = 'files-api-2025-04-14'
+
+export type ApiTarget = { baseURL: string; apiKey: string }
+
+const normalizeBaseURL = (baseURL: string) => baseURL.trim().replace(/\/+$/, '')
 
 export type ApiErrorKind =
   /** 非 2xx 响应 */
@@ -84,27 +86,76 @@ export const request = async (url: string, init: RequestInit): Promise<Response>
 }
 
 const anthropicHeaders = (apiKey: string, beta: boolean): Record<string, string> => ({
-  // DeepSeek 兼容接口的鉴权方式，也可使用 Authorization: Bearer。
   'x-api-key': apiKey,
-  // Files API 和通过 file_id 引用图片时必传；纯文本聊天无需携带。
   ...(beta ? { 'anthropic-beta': FILES_BETA } : {}),
 })
 
-/** 用 GET /models 校验 API Key（不产生费用） */
-export const verifyApiKey = async (apiKey: string, signal?: AbortSignal): Promise<void> => {
-  await request(`${API_ORIGIN}/models`, {
+/** 一个 OpenAI /models 返回的模型条目，字段只在提供商给出且类型可识别时保留 */
+export type RemoteModel = {
+  id: string
+  name?: string
+  contextWindow?: number
+  maxTokens?: number
+}
+
+const readRemoteModel = (value: unknown): RemoteModel | null => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null
+  }
+  const record = value as Record<string, unknown>
+  const id = record.id
+  if (typeof id !== 'string' || id.length === 0) {
+    return null
+  }
+  const name = record.name
+  const contextWindow =
+    typeof record.context_length === 'number'
+      ? record.context_length
+      : typeof record.context_window === 'number'
+        ? record.context_window
+        : undefined
+  const maxTokens =
+    typeof record.max_output_tokens === 'number'
+      ? record.max_output_tokens
+      : typeof record.max_tokens === 'number'
+        ? record.max_tokens
+        : undefined
+  return {
+    id,
+    ...(typeof name === 'string' && name.length > 0 ? { name } : {}),
+    ...(contextWindow !== undefined ? { contextWindow } : {}),
+    ...(maxTokens !== undefined ? { maxTokens } : {}),
+  }
+}
+
+/** GET {baseURL}/models：获取提供商列出的可用模型（不产生费用） */
+export const fetchModels = async (
+  target: ApiTarget,
+  signal?: AbortSignal
+): Promise<RemoteModel[]> => {
+  const base = normalizeBaseURL(target.baseURL)
+  const response = await request(`${base}/models`, {
     method: 'GET',
-    headers: { Authorization: `Bearer ${apiKey}` },
+    headers: { Authorization: `Bearer ${target.apiKey}` },
     signal,
   })
+  const body: unknown = await response.json()
+  if (typeof body !== 'object' || body === null) {
+    throw new ApiError('protocol', 'Invalid models response')
+  }
+  const data = (body as { data?: unknown }).data
+  if (!Array.isArray(data)) {
+    throw new ApiError('protocol', 'Invalid models response')
+  }
+  return data.map(readRemoteModel).filter((model): model is RemoteModel => model !== null)
 }
 
 /**
- * POST /anthropic/v1/files 上传附件（不设过期时间，会话里的历史附件一直可用）。
+ * POST {baseURL}/anthropic/v1/files 上传附件（DeepSeek 风格 Files API）。
  * purpose 为 null 时不传该字段（图片）；purpose 必须排在 file 之前。
  */
 export const uploadFile = async (
-  apiKey: string,
+  target: ApiTarget,
   file: File,
   purpose: FilePurpose | null,
   signal?: AbortSignal
@@ -114,77 +165,269 @@ export const uploadFile = async (
     form.append('purpose', purpose)
   }
   form.append('file', purpose === null ? await resizeUploadImage(file, signal) : file)
-  const response = await request(`${ANTHROPIC_BASE_URL}/files`, {
+  const response = await request(`${normalizeBaseURL(target.baseURL)}/anthropic/v1/files`, {
     method: 'POST',
-    headers: anthropicHeaders(apiKey, true),
+    headers: anthropicHeaders(target.apiKey, true),
     body: form,
     signal,
   })
   return (await response.json()) as FileObject
 }
 
-/** DELETE /anthropic/v1/files/{file_id} */
-export const deleteFile = async (apiKey: string, fileId: string): Promise<void> => {
-  await request(`${ANTHROPIC_BASE_URL}/files/${encodeURIComponent(fileId)}`, {
-    method: 'DELETE',
-    headers: anthropicHeaders(apiKey, true),
-  })
+/** DELETE {baseURL}/anthropic/v1/files/{file_id} */
+export const deleteFile = async (
+  target: ApiTarget,
+  fileId: string
+): Promise<void> => {
+  await request(
+    `${normalizeBaseURL(target.baseURL)}/anthropic/v1/files/${encodeURIComponent(fileId)}`,
+    {
+      method: 'DELETE',
+      headers: anthropicHeaders(target.apiKey, true),
+    }
+  )
 }
 
-const hasFile = (body: CreateMessageRequest) =>
-  body.messages.some(
-    (message) =>
-      typeof message.content !== 'string' &&
-      message.content.some((block) => block.type === 'image' || block.type === 'document')
-  )
+type OpenAIMessage =
+  | { role: 'system'; content: string }
+  | { role: 'user'; content: string }
+  | { role: 'assistant'; content: string }
+
+/** 把内部 Anthropic 风格消息转成 OpenAI Chat Completions 的消息列表 */
+const toOpenAIMessages = (
+  system: string,
+  messages: readonly MessageParam[]
+): OpenAIMessage[] => {
+  const result: OpenAIMessage[] = []
+  if (system) {
+    result.push({ role: 'system', content: system })
+  }
+  for (const message of messages) {
+    switch (message.role) {
+      case 'latest_reminder':
+        result.push({ role: 'system', content: message.content })
+        break
+      case 'user': {
+        const content =
+          typeof message.content === 'string'
+            ? message.content
+            : message.content
+                .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+                .join('\n')
+        if (content.length > 0) {
+          result.push({ role: 'user', content })
+        }
+        break
+      }
+      case 'assistant': {
+        const content = message.content
+          .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+          .filter((text) => text.length > 0)
+          .join('\n\n')
+        if (content.length > 0) {
+          result.push({ role: 'assistant', content })
+        }
+        break
+      }
+    }
+  }
+  return result
+}
+
+const mapStopReason = (reason: unknown): StopReason => {
+  switch (reason) {
+    case 'length':
+      return 'max_tokens'
+    case 'tool_calls':
+    case 'function_call':
+      return 'tool_use'
+    case 'content_filter':
+      return 'refusal'
+    default:
+      return 'end_turn'
+  }
+}
+
+type OpenAIUsage = {
+  prompt_tokens?: number
+  completion_tokens?: number
+  prompt_tokens_details?: { cached_tokens?: number }
+}
+
+const readUsage = (usage: OpenAIUsage): MessageUsage => ({
+  input_tokens: typeof usage.prompt_tokens === 'number' ? usage.prompt_tokens : 0,
+  cache_creation_input_tokens: 0,
+  cache_read_input_tokens:
+    typeof usage.prompt_tokens_details?.cached_tokens === 'number'
+      ? usage.prompt_tokens_details.cached_tokens
+      : 0,
+  output_tokens: typeof usage.completion_tokens === 'number' ? usage.completion_tokens : 0,
+})
+
+type OpenAIChunk = {
+  id?: string
+  model?: string
+  choices?: Array<{
+    delta?: {
+      content?: string | null
+      reasoning_content?: string | null
+      reasoning?: string | null
+      reasoning_text?: string | null
+    }
+    finish_reason?: string | null
+  }>
+  usage?: OpenAIUsage
+  error?: { message?: string }
+}
+
+const readReasoning = (delta: NonNullable<NonNullable<OpenAIChunk['choices']>[number]['delta']>) =>
+  delta.reasoning_content ?? delta.reasoning ?? delta.reasoning_text ?? undefined
 
 /**
- * POST /anthropic/v1/messages（stream: true），逐个产出流式事件，收到 message_stop 时结束。
- * ping、保活注释与无法解析的内容不产出；中止请求时抛出 signal 的 AbortError。
+ * POST {baseURL}/chat/completions（stream: true），把 OpenAI Chat Completions 流式分片
+ * 映射成内部 Anthropic 风格事件，供上层沿用现有的回复归并逻辑。
+ * reasoningEffort 为已解析的 reasoning_effort 值；空时不发送推理字段。
  */
 export async function* streamMessage(
-  apiKey: string,
+  target: ApiTarget,
   body: CreateMessageRequest,
+  reasoningEffort: string | undefined,
   signal: AbortSignal
 ): AsyncGenerator<MessageStreamEvent> {
-  const response = await request(`${ANTHROPIC_BASE_URL}/messages`, {
+  const payload: Record<string, unknown> = {
+    model: body.model,
+    messages: toOpenAIMessages(body.system, body.messages),
+    stream: true,
+    stream_options: { include_usage: true },
+  }
+  if (reasoningEffort) {
+    payload.reasoning_effort = reasoningEffort
+  }
+  const response = await request(`${normalizeBaseURL(target.baseURL)}/chat/completions`, {
     method: 'POST',
     headers: {
-      ...anthropicHeaders(apiKey, hasFile(body)),
+      Authorization: `Bearer ${target.apiKey}`,
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
-    body: JSON.stringify({ ...body, stream: true }),
+    body: JSON.stringify(payload),
     signal,
   })
   const contentType = response.headers.get('Content-Type') ?? ''
   if (!response.body || !contentType.includes('text/event-stream')) {
     throw await readErrorResponse(response, 'protocol', '')
   }
-  for await (const { event: eventName, data } of readServerSentEvents(response.body, signal)) {
-    let payload: unknown
-    try {
-      payload = JSON.parse(data)
-    } catch {
-      if (eventName !== 'error') {
-        continue
-      }
-    }
-    if (isErrorBody(payload)) {
-      throw new ApiError('stream', payload.error.message)
-    }
-    if (eventName === 'error') {
-      throw new ApiError('stream', data)
-    }
-    const event = readMessageEvent(payload)
-    if (!event) {
-      continue
-    }
-    yield event
-    if (event.type === 'message_stop') {
-      return
+
+  let started = false
+  let nextIndex = 0
+  let thinkingIndex: number | null = null
+  let textIndex: number | null = null
+  let stopReason: StopReason | null = null
+  let usage: MessageUsage | undefined
+  let sawDone = false
+
+  const start = (chunk: OpenAIChunk): MessageStreamEvent => {
+    started = true
+    return {
+      type: 'message_start',
+      message: {
+        id: chunk.id ?? '',
+        model: chunk.model ?? body.model,
+        ...(usage ? { usage } : {}),
+      },
     }
   }
-  // 服务端没有提供错误内容时保持为空，不推测断流原因。
-  throw new ApiError('interrupted', '')
+
+  for await (const { data } of readServerSentEvents(response.body, signal)) {
+    const trimmed = data.trim()
+    if (trimmed.length === 0) {
+      continue
+    }
+    if (trimmed === '[DONE]') {
+      sawDone = true
+      break
+    }
+    let chunk: OpenAIChunk
+    try {
+      chunk = JSON.parse(trimmed) as OpenAIChunk
+    } catch {
+      continue
+    }
+    if (chunk.error) {
+      throw new ApiError('stream', chunk.error.message ?? trimmed)
+    }
+    if (!started) {
+      yield start(chunk)
+    }
+    if (chunk.usage) {
+      usage = readUsage(chunk.usage)
+    }
+    const choice = chunk.choices?.[0]
+    if (!choice) {
+      continue
+    }
+    const delta = choice.delta
+    if (delta) {
+      const reasoning = readReasoning(delta)
+      if (typeof reasoning === 'string' && reasoning.length > 0) {
+        if (thinkingIndex === null) {
+          thinkingIndex = nextIndex++
+          yield {
+            type: 'content_block_start',
+            index: thinkingIndex,
+            content_block: { type: 'thinking', thinking: '', signature: '' },
+          }
+        }
+        yield {
+          type: 'content_block_delta',
+          index: thinkingIndex,
+          delta: { type: 'thinking_delta', thinking: reasoning },
+        }
+      }
+      if (typeof delta.content === 'string' && delta.content.length > 0) {
+        if (thinkingIndex !== null) {
+          yield { type: 'content_block_stop', index: thinkingIndex }
+          thinkingIndex = null
+        }
+        if (textIndex === null) {
+          textIndex = nextIndex++
+          yield {
+            type: 'content_block_start',
+            index: textIndex,
+            content_block: { type: 'text', text: '' },
+          }
+        }
+        yield {
+          type: 'content_block_delta',
+          index: textIndex,
+          delta: { type: 'text_delta', text: delta.content },
+        }
+      }
+    }
+    if (typeof choice.finish_reason === 'string' && choice.finish_reason.length > 0) {
+      stopReason = mapStopReason(choice.finish_reason)
+    }
+  }
+
+  if (!started) {
+    throw new ApiError('interrupted', '')
+  }
+  if (thinkingIndex !== null) {
+    yield { type: 'content_block_stop', index: thinkingIndex }
+  }
+  if (textIndex !== null) {
+    yield { type: 'content_block_stop', index: textIndex }
+  }
+  if (stopReason === null) {
+    if (!sawDone) {
+      throw new ApiError('interrupted', '')
+    }
+    stopReason = 'end_turn'
+  }
+  yield {
+    type: 'message_delta',
+    delta: { stop_reason: stopReason, stop_sequence: null },
+    ...(usage ? { usage } : {}),
+  }
+  yield { type: 'message_stop' }
 }

@@ -79,6 +79,10 @@ export type AssistantMessage = MessageBranch & {
   createdAt: number
   /** 未记录模型时为 null，续写使用当前默认模型。 */
   model: ChatModel | null
+  /** 记录请求使用的提供商 id，续写沿用原提供商 */
+  provider?: string | null
+  /** 记录请求时选择的推理等级，续写沿用原等级 */
+  reasoningEffort?: string | null
   /** 请求时是否开启深度思考 */
   thinking?: boolean
   /** 请求时是否声明 deepseek_web_search；关闭时仍声明 deepseek_read_url */

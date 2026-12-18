@@ -7,9 +7,43 @@ export type Locale = 'zh-CN' | 'en-US'
 /** 主题偏好；默认跟随系统 */
 export type ThemePreference = 'light' | 'dark' | 'system'
 
-/** 本机设置，存 localStorage：API Key、语言、主题、位置、朗读音色、深度思考与智能搜索开关、侧边栏收起状态 */
+/** 推理等级，与 deepseek-harness 的 pi-ai 支持范围一致，按升序排列 */
+export const REASONING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+export type ReasoningLevel = (typeof REASONING_LEVELS)[number]
+
+export type ModelInputType = 'text' | 'image'
+
+/** 一个模型条目；字段含义与 deepseek-harness 的 llm-pi-ai 模型配置一致 */
+export type ProviderModel = {
+  id: string
+  name?: string
+  contextWindow?: number
+  maxTokens?: number
+  input?: ModelInputType[]
+  /** 档位 → 写入请求推理强度字段（reasoning_effort）的值；空字符串表示 off 不发送 */
+  reasoningEfforts?: Record<string, string>
+}
+
+/** 自定义模型 API（仅 OpenAI Chat Completions 兼容协议） */
+export type Provider = {
+  id: string
+  displayName?: string
+  baseURL: string
+  apiKey?: string
+  models: ProviderModel[]
+}
+
+/** 当前会话选择的模型与推理等级 */
+export type ActiveModel = {
+  provider: string
+  model: string
+  reasoningEffort?: string
+}
+
+/** 本机设置，存 localStorage：模型提供商、当前模型、语言、主题、位置、朗读音色、深度思考与智能搜索开关、侧边栏收起状态 */
 type Settings = {
-  apiKey: string | null
+  providers: Provider[]
+  activeModel: ActiveModel | null
   locale: Locale
   themePreference: ThemePreference
   location: UserLocation | null
@@ -20,7 +54,8 @@ type Settings = {
 }
 
 const KEYS = {
-  apiKey: 'chat-demo:api-key',
+  providers: 'chat-demo:providers',
+  activeModel: 'chat-demo:active-model',
   locale: 'chat-demo:locale',
   location: 'chat-demo:location',
   themePreference: 'chat-demo:theme-preference',
@@ -87,8 +122,60 @@ const initialThemePreference = (): ThemePreference => {
 /** 未保存过时使用服务端默认音色 stella（海星） */
 const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const isProvider = (value: unknown): value is Provider =>
+  isRecord(value) &&
+  typeof value.id === 'string' &&
+  typeof value.baseURL === 'string' &&
+  Array.isArray(value.models)
+
+const initialProviders = (): Provider[] => {
+  try {
+    const raw: unknown = JSON.parse(read(KEYS.providers) ?? '[]')
+    return Array.isArray(raw) ? raw.filter(isProvider) : []
+  } catch {
+    return []
+  }
+}
+
+const isActiveModel = (value: unknown): value is ActiveModel =>
+  isRecord(value) && typeof value.provider === 'string' && typeof value.model === 'string'
+
+const initialActiveModel = (): ActiveModel | null => {
+  try {
+    const raw: unknown = JSON.parse(read(KEYS.activeModel) ?? 'null')
+    return isActiveModel(raw) ? raw : null
+  } catch {
+    return null
+  }
+}
+
+const pickFirstModel = (providers: Provider[]): ActiveModel | null => {
+  const provider = providers.find((item) => item.models.length > 0)
+  const model = provider?.models[0]
+  return provider && model ? { provider: provider.id, model: model.id } : null
+}
+
+const findModel = (providers: Provider[], active: ActiveModel | null): ProviderModel | undefined => {
+  if (!active) {
+    return undefined
+  }
+  return providers
+    .find((provider) => provider.id === active.provider)
+    ?.models.find((model) => model.id === active.model)
+}
+
+const initialActive = (): ActiveModel | null => {
+  const providers = initialProviders()
+  const active = initialActiveModel()
+  return findModel(providers, active) ? active : pickFirstModel(providers)
+}
+
 export const useSettings = create<Settings>(() => ({
-  apiKey: read(KEYS.apiKey),
+  providers: initialProviders(),
+  activeModel: initialActive(),
   locale: initialLocale(),
   location: initialLocation(),
   themePreference: initialThemePreference(),
@@ -97,6 +184,108 @@ export const useSettings = create<Settings>(() => ({
   search: read(KEYS.search) === 'true',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
 }))
+
+const persistProviders = (providers: Provider[]) => {
+  write(KEYS.providers, JSON.stringify(providers))
+  useSettings.setState({ providers })
+}
+
+const persistActiveModel = (activeModel: ActiveModel | null) => {
+  write(KEYS.activeModel, activeModel ? JSON.stringify(activeModel) : null)
+  useSettings.setState({ activeModel })
+}
+
+export const getProvider = (id: string | null | undefined): Provider | undefined =>
+  id === null || id === undefined
+    ? undefined
+    : useSettings.getState().providers.find((provider) => provider.id === id)
+
+export const getActiveProvider = (): Provider | undefined => {
+  const { providers, activeModel } = useSettings.getState()
+  return (
+    (activeModel ? providers.find((provider) => provider.id === activeModel.provider) : undefined) ??
+    providers.find((provider) => provider.models.length > 0) ??
+    providers[0]
+  )
+}
+
+export const getActiveModelConfig = (): {
+  provider: Provider
+  model: ProviderModel
+  selection: ActiveModel
+} | null => {
+  const { activeModel } = useSettings.getState()
+  if (!activeModel) {
+    return null
+  }
+  const provider = getProvider(activeModel.provider)
+  const model = provider?.models.find((item) => item.id === activeModel.model)
+  return provider && model ? { provider, model, selection: activeModel } : null
+}
+
+export const hasActiveModel = (): boolean => getActiveModelConfig() !== null
+
+/** 当前提供商对应的接口地址与密钥，供语音、附件等沿用 DeepSeek 扩展接口的请求使用 */
+export const getActiveTarget = (): { baseURL: string; apiKey: string } | null => {
+  const provider = getActiveProvider()
+  return provider ? { baseURL: provider.baseURL, apiKey: provider.apiKey ?? '' } : null
+}
+
+export const getTargetForProvider = (
+  id: string | null | undefined
+): { baseURL: string; apiKey: string } | null => {
+  const provider = getProvider(id) ?? getActiveProvider()
+  return provider ? { baseURL: provider.baseURL, apiKey: provider.apiKey ?? '' } : null
+}
+
+/** 把提供商配置写入 localStorage；保留已有提供商的未知字段，不在这里做字段裁剪 */
+export const addProvider = (provider: Provider) => {
+  const providers = [...useSettings.getState().providers, provider]
+  persistProviders(providers)
+  if (!getActiveModelConfig()) {
+    persistActiveModel(pickFirstModel(providers))
+  }
+}
+
+export const updateProvider = (provider: Provider) => {
+  const providers = useSettings.getState().providers.map((item) =>
+    item.id === provider.id ? provider : item
+  )
+  persistProviders(providers)
+  const active = useSettings.getState().activeModel
+  if (active && !findModel(providers, active)) {
+    persistActiveModel(pickFirstModel(providers))
+  }
+}
+
+export const removeProvider = (id: string) => {
+  const providers = useSettings.getState().providers.filter((provider) => provider.id !== id)
+  persistProviders(providers)
+  const active = useSettings.getState().activeModel
+  if (active?.provider === id || (active && !findModel(providers, active))) {
+    persistActiveModel(pickFirstModel(providers))
+  }
+}
+
+export const selectModel = (selection: ActiveModel) => {
+  const current = useSettings.getState().activeModel
+  // 切模型时没有显式给等级就回到 Default，避免沿用上一个模型的档位
+  const next: ActiveModel =
+    selection.reasoningEffort === undefined && current?.provider === selection.provider && current.model === selection.model
+      ? { provider: selection.provider, model: selection.model, reasoningEffort: current.reasoningEffort }
+      : selection.reasoningEffort === undefined
+        ? { provider: selection.provider, model: selection.model }
+        : selection
+  persistActiveModel(next)
+}
+
+export const setActiveReasoningEffort = (model: string, reasoningEffort: string | undefined) => {
+  const current = useSettings.getState().activeModel
+  if (!current || current.model !== model) {
+    return
+  }
+  persistActiveModel({ ...current, reasoningEffort })
+}
 
 export const setLocale = (locale: Locale) => {
   write(KEYS.locale, locale)
@@ -117,11 +306,6 @@ export const setThemePreference = (themePreference: ThemePreference) => {
 export const setTtsVoice = (ttsVoice: TtsVoice) => {
   write(KEYS.ttsVoice, ttsVoice)
   useSettings.setState({ ttsVoice })
-}
-
-export const setApiKey = (apiKey: string | null) => {
-  write(KEYS.apiKey, apiKey)
-  useSettings.setState({ apiKey })
 }
 
 export const setThinking = (thinking: boolean) => {
