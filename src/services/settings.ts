@@ -243,6 +243,19 @@ export const getTargetForProvider = (
   return provider ? { baseURL: provider.baseURL, apiKey: provider.apiKey ?? '' } : null
 }
 
+/** 从当前提供商的模型列表里找语音模型：识别（asr/whisper/transcribe）或合成（tts/speech） */
+export const getProviderSpeechModel = (kind: 'asr' | 'tts'): string | undefined => {
+  const provider = getActiveProvider()
+  if (!provider) {
+    return undefined
+  }
+  const pattern =
+    kind === 'asr'
+      ? /(^|[-_/])(asr|stt)([-_/]|$)|whisper|transcri/i
+      : /(^|[-_/])tts([-_/]|$)|speech/i
+  return provider.models.find((model) => pattern.test(model.id))?.id
+}
+
 /** 把提供商配置写入 localStorage；保留已有提供商的未知字段，不在这里做字段裁剪 */
 export const addProvider = (provider: Provider) => {
   const providers = [...useSettings.getState().providers, provider]
