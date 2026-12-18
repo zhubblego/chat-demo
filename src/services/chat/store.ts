@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { getAbortReason, throwIfAborted } from '../../utils/abort.js'
 import { createId } from '../../utils/id.js'
+import { resizeUploadImage } from '../../utils/resizeUploadImage.js'
 import { ApiError, streamMessage, type ApiTarget } from '../api/client.js'
 import type { CreateMessageRequest } from '../api/types.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
@@ -993,6 +994,54 @@ const waitForRetry = (attempt: number, signal: AbortSignal) =>
     signal.addEventListener('abort', onAbort, { once: true })
   })
 
+const blobToDataUrl = (blob: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '')
+    reader.onerror = () => reject(reader.error ?? new Error('Failed to read image'))
+    reader.readAsDataURL(blob)
+  })
+
+/** 把上下文里的图片附件读成 data URL；键包含 serverId 与本地 id，供 OpenAI 兼容请求内联发送 */
+const collectImageAttachments = async (
+  history: Message[],
+  question: UserMessage,
+  signal: AbortSignal
+): Promise<Map<string, string>> => {
+  const attachments = new Map<string, string>()
+  const users = [...getContextRounds(history).map(([user]) => user), question]
+  for (const user of users) {
+    for (const file of user.files) {
+      throwIfAborted(signal)
+      if (!file.isImage) {
+        continue
+      }
+      const keys = [file.serverId, file.id].filter(
+        (key): key is string => typeof key === 'string' && key.length > 0
+      )
+      if (keys.every((key) => attachments.has(key))) {
+        continue
+      }
+      const blob = await db.loadFile(file.id)
+      if (!blob) {
+        continue
+      }
+      const source = new File([blob], file.name, { type: file.mimeType || blob.type })
+      const resized = await resizeUploadImage(source, signal).catch((error: unknown) => {
+        if (signal.aborted) {
+          throw error
+        }
+        return source
+      })
+      const dataUrl = await blobToDataUrl(resized)
+      for (const key of keys) {
+        attachments.set(key, dataUrl)
+      }
+    }
+  }
+  return attachments
+}
+
 /**
  * 请求并消费流：先补齐附件的 serverId，再发请求；流式增量按动画帧刷新内存，完成、失败或停止后落盘。
  * 补传失败时回复记为 upload 错误，可重试。
@@ -1058,6 +1107,11 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           initial.thinking ?? false,
           latestReminder
         )
+        const imageAttachments = await collectImageAttachments(
+          prepared.history,
+          prepared.question,
+          controller.signal
+        )
         const events = streamMessage(
           target,
           {
@@ -1070,7 +1124,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             ...(titleRequests.has(controller) ? { title: { enabled: true } } : {}),
           },
           effortValue,
-          controller.signal
+          controller.signal,
+          imageAttachments
         )
         const blockIndexes = new Map<number, number>()
         for await (const event of events) {

@@ -185,13 +185,21 @@ export const deleteFile = async (target: ApiTarget, fileId: string): Promise<voi
   )
 }
 
+type OpenAIContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } }
+
 type OpenAIMessage =
   | { role: 'system'; content: string }
-  | { role: 'user'; content: string }
+  | { role: 'user'; content: string | OpenAIContentPart[] }
   | { role: 'assistant'; content: string }
 
-/** 把内部 Anthropic 风格消息转成 OpenAI Chat Completions 的消息列表 */
-const toOpenAIMessages = (system: string, messages: readonly MessageParam[]): OpenAIMessage[] => {
+/** 把内部 Anthropic 风格消息转成 OpenAI Chat Completions 的消息列表；图片按 file_id 换成 data URL */
+const toOpenAIMessages = (
+  system: string,
+  messages: readonly MessageParam[],
+  attachments?: ReadonlyMap<string, string>
+): OpenAIMessage[] => {
   const result: OpenAIMessage[] = []
   if (system) {
     result.push({ role: 'system', content: system })
@@ -202,14 +210,35 @@ const toOpenAIMessages = (system: string, messages: readonly MessageParam[]): Op
         result.push({ role: 'system', content: message.content })
         break
       case 'user': {
-        const content =
-          typeof message.content === 'string'
-            ? message.content
-            : message.content
-                .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-                .join('\n')
-        if (content.length > 0) {
-          result.push({ role: 'user', content })
+        if (typeof message.content === 'string') {
+          if (message.content.length > 0) {
+            result.push({ role: 'user', content: message.content })
+          }
+          break
+        }
+        const parts: OpenAIContentPart[] = []
+        const text = message.content
+          .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+          .join('\n')
+        if (text.length > 0) {
+          parts.push({ type: 'text', text })
+        }
+        for (const block of message.content) {
+          if (block.type !== 'image' || block.source.type !== 'file') {
+            continue
+          }
+          const url = attachments?.get(block.source.file_id)
+          if (url) {
+            parts.push({ type: 'image_url', image_url: { url } })
+          }
+        }
+        if (parts.length === 0) {
+          break
+        }
+        if (parts.length === 1 && parts[0].type === 'text') {
+          result.push({ role: 'user', content: parts[0].text })
+        } else {
+          result.push({ role: 'user', content: parts })
         }
         break
       }
@@ -286,11 +315,12 @@ export async function* streamMessage(
   target: ApiTarget,
   body: CreateMessageRequest,
   reasoningEffort: string | undefined,
-  signal: AbortSignal
+  signal: AbortSignal,
+  attachments?: ReadonlyMap<string, string>
 ): AsyncGenerator<MessageStreamEvent> {
   const payload: Record<string, unknown> = {
     model: body.model,
-    messages: toOpenAIMessages(body.system, body.messages),
+    messages: toOpenAIMessages(body.system, body.messages, attachments),
     stream: true,
     stream_options: { include_usage: true },
   }

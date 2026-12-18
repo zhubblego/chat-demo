@@ -167,7 +167,10 @@ const setTask = (id: string, task: UploadTask | null) =>
 
 const pending = new Map<string, { promise: Promise<string>; controller: AbortController }>()
 
-/** 开始（或复用进行中的）上传，返回服务端 file_id；失败时任务记为 error 并抛出原错误 */
+/**
+ * 开始（或复用进行中的）上传，返回服务端 file_id；失败时任务记为 error 并抛出原错误。
+ * 图片走 OpenAI 兼容的内联发送，不上传到 Files API，直接用本地附件 id 作为引用。
+ */
 export const uploadAttachment = (
   target: ApiTarget,
   id: string,
@@ -175,6 +178,10 @@ export const uploadAttachment = (
   name: string,
   isImage: boolean
 ): Promise<string> => {
+  if (isImage) {
+    setTask(id, { status: 'done', serverId: id })
+    return Promise.resolve(id)
+  }
   const current = pending.get(id)
   if (current) {
     return current.promise
