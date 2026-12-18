@@ -89,5 +89,23 @@ export const createConfig = ({
   devServer: { port: 8090, ...devServer },
 })
 
+/**
+ * 开发服务器的 HTTPS：同时设置 DEV_HTTPS_KEY、DEV_HTTPS_CERT 指向 PEM 文件时启用。
+ * 局域网设备要通过 HTTPS 访问，页面才是安全上下文，才能使用麦克风。
+ */
+const devServerHttps = (): ConfigOptions['devServer'] => {
+  const key = process.env.DEV_HTTPS_KEY
+  const cert = process.env.DEV_HTTPS_CERT
+  if (!key && !cert) {
+    return undefined
+  }
+  if (!key || !cert) {
+    throw new Error('DEV_HTTPS_KEY 与 DEV_HTTPS_CERT 必须同时设置')
+  }
+  return {
+    server: { type: 'https', options: { key: readFileSync(key), cert: readFileSync(cert) } },
+  }
+}
+
 // eslint-disable-next-line import/no-default-export
-export default defineConfig(createConfig())
+export default defineConfig(createConfig({ devServer: devServerHttps() }))
