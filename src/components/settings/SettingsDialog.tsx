@@ -324,6 +324,7 @@ const HttpProxySetting = () => {
     <SettingCell
       label={t('settingsHttpProxy')}
       status={null}
+      className={styles.proxyCell}
       action={
         <input
           className={styles.proxyInput}
