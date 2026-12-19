@@ -259,16 +259,18 @@ export const bindChatPersistence = () => {
   }
 }
 
-/** 按当前开关与选中的模型创建回复：深度思考对应 thinking，智能搜索控制 deepseek_web_search。 */
+/** 当前模型与推理等级是否启用思考内容展示 */
+const isReasoningEnabled = (active: ReturnType<typeof getActiveModelConfig>): boolean =>
+  (active?.model.reasoningEfforts !== undefined &&
+    Object.keys(active.model.reasoningEfforts).length > 0 &&
+    active.selection.reasoningEffort !== 'off') ||
+  (active?.selection.reasoningEffort !== undefined && active.selection.reasoningEffort !== 'off')
+
+/** 按选中的模型与推理等级创建回复：智能搜索控制 deepseek_web_search。 */
 const createReply = (): AssistantMessage => {
-  const { thinking: thinkingToggle, search } = useSettings.getState()
+  const { search } = useSettings.getState()
   const active = getActiveModelConfig()
-  const reasoningEnabled =
-    (active?.model.reasoningEfforts !== undefined &&
-      Object.keys(active.model.reasoningEfforts).length > 0 &&
-      active.selection.reasoningEffort !== 'off') ||
-    (active?.selection.reasoningEffort !== undefined && active.selection.reasoningEffort !== 'off')
-  const thinking = thinkingToggle || reasoningEnabled
+  const thinking = isReasoningEnabled(active)
   return {
     id: createId(),
     role: 'assistant',
@@ -722,15 +724,15 @@ export const continueReply = (sessionId: string, messageId: string) => {
   ) {
     return
   }
-  const { thinking, search } = useSettings.getState()
+  const { search } = useSettings.getState()
   const active = getActiveModelConfig()
   const reply: AssistantMessage = {
     ...previous,
-    // 未记录请求配置的回复，续写时使用当前选中的模型和开关。
+    // 未记录请求配置的回复，续写时使用当前选中的模型和搜索开关。
     model: previous.model ?? active?.model.id ?? null,
     provider: previous.provider ?? active?.provider.id ?? null,
     reasoningEffort: previous.reasoningEffort ?? active?.selection.reasoningEffort ?? null,
-    thinking: previous.thinking ?? thinking,
+    thinking: previous.thinking ?? isReasoningEnabled(active),
     search: previous.search ?? search,
     status: 'pending',
     stopReason: undefined,

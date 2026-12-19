@@ -149,12 +149,7 @@ export const transcribe = async (
   signal?: AbortSignal
 ): Promise<string> => {
   const selected =
-    model ??
-    (await findRemoteModel(
-      target,
-      [CHAT_AUDIO_MODEL, /whisper|transcri|stt/i],
-      signal
-    ))
+    model ?? (await findRemoteModel(target, [CHAT_AUDIO_MODEL, /whisper|transcri|stt/i], signal))
   if (selected && CHAT_AUDIO_MODEL.test(selected)) {
     return transcribeViaChat(target, audio, selected, signal)
   }
