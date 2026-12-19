@@ -489,24 +489,28 @@
   width: 100%;
 }
 
-.proxyCell {
+.proxyCell,
+.updateCell {
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
 }
 
-.proxyCell .text {
+.proxyCell .text,
+.updateCell .text {
   padding-right: 0;
 }
 
-.proxyCell .label {
+.proxyCell .label,
+.updateCell .label {
   font-size: 12px;
   line-height: 18px;
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
 }
 
-.proxyInput {
+.proxyInput,
+.updateInput {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -522,7 +526,8 @@
   line-height: 20px;
 }
 
-.proxyInput:focus {
+.proxyInput:focus,
+.updateInput:focus {
   border-color: var(--dsw-alias-brand-primary);
 }
 

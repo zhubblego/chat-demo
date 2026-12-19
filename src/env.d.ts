@@ -14,6 +14,23 @@ declare module 'prismjs/components/*' {}
 /** KaTeX 化学公式扩展通过副作用注册到 KaTeX */
 declare module 'katex/contrib/mhchem' {}
 
+interface ChatDemoAndroidBridge {
+  getVersionCode(): number
+  getVersionName(): string
+  checkUpdate(serverUrl: string): void
+  downloadAndInstall(apkUrl: string, sha256: string): void
+}
+
+interface ChatDemoUpdateCallbacks {
+  onCheck?: (payload: string) => void
+  onProgress?: (payload: string) => void
+}
+
+interface Window {
+  ChatDemoAndroid?: ChatDemoAndroidBridge
+  __chatDemoUpdate?: ChatDemoUpdateCallbacks
+}
+
 /** piper-tts-web 没有自带类型声明，只声明本地语音用到的部分 */
 declare module 'piper-tts-web' {
   export interface PiperVoiceProvider {

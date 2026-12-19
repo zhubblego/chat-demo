@@ -4,13 +4,18 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.ViewGroup;
 import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -21,12 +26,23 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import org.json.JSONObject;
+
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * 安卓壳：通过 HTTPS 本地资源域加载 dist 静态产物，使页面处于安全上下文（麦克风、Cache API 可用）。
@@ -41,6 +57,8 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ValueCallback<Uri[]> fileChooserCallback;
     private PermissionRequest pendingAudioRequest;
+    private final ExecutorService updateExecutor = Executors.newSingleThreadExecutor();
+    private volatile boolean updateDownloading = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -70,6 +88,7 @@ public class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
 
+        webView.addJavascriptInterface(new AppBridge(), "ChatDemoAndroid");
         webView.setWebViewClient(new LocalAssetWebViewClient());
         webView.setWebChromeClient(new AppChromeClient());
         webView.setDownloadListener(
@@ -112,6 +131,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        updateExecutor.shutdownNow();
         if (webView != null) {
             webView.destroy();
             webView = null;
@@ -163,6 +183,307 @@ public class MainActivity extends Activity {
             pendingAudioRequest.deny();
         }
         pendingAudioRequest = null;
+    }
+
+    private PackageInfo packageInfo() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0);
+        } catch (PackageManager.NameNotFoundException error) {
+            return null;
+        }
+    }
+
+    private int currentVersionCode() {
+        PackageInfo info = packageInfo();
+        if (info == null) {
+            return 0;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            return (int) info.getLongVersionCode();
+        }
+        return info.versionCode;
+    }
+
+    private String currentVersionName() {
+        PackageInfo info = packageInfo();
+        return info == null || info.versionName == null ? "" : info.versionName;
+    }
+
+    private class AppBridge {
+        @JavascriptInterface
+        public int getVersionCode() {
+            return currentVersionCode();
+        }
+
+        @JavascriptInterface
+        public String getVersionName() {
+            return currentVersionName();
+        }
+
+        @JavascriptInterface
+        public void checkUpdate(String serverUrl) {
+            updateExecutor.execute(() -> doCheckUpdate(serverUrl));
+        }
+
+        @JavascriptInterface
+        public void downloadAndInstall(String apkUrl, String sha256) {
+            updateExecutor.execute(() -> doDownloadAndInstall(apkUrl, sha256));
+        }
+    }
+
+    private void sendUpdateCallback(String method, JSONObject payload) {
+        if (webView == null) {
+            return;
+        }
+        String script =
+                "window.__chatDemoUpdate && window.__chatDemoUpdate."
+                        + method
+                        + "("
+                        + JSONObject.quote(payload.toString())
+                        + ")";
+        runOnUiThread(
+                () -> {
+                    if (webView != null) {
+                        webView.evaluateJavascript(script, null);
+                    }
+                });
+    }
+
+    private void sendDownloadProgress(String status, int percent, String message) {
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("status", status);
+            payload.put("percent", percent);
+            if (message != null && !message.isEmpty()) {
+                payload.put("message", message);
+            }
+            sendUpdateCallback("onProgress", payload);
+        } catch (Exception ignored) {
+            Log.w(TAG, "Failed to send update progress");
+        }
+    }
+
+    private void doCheckUpdate(String serverUrl) {
+        JSONObject payload;
+        HttpURLConnection connection = null;
+        try {
+            String base = serverUrl == null ? "" : serverUrl.trim();
+            if (base.isEmpty()) {
+                throw new IllegalArgumentException("请先填写更新服务地址");
+            }
+            URL baseUrl = new URL(base);
+            String protocol = baseUrl.getProtocol();
+            if (!"http".equals(protocol) && !"https".equals(protocol)) {
+                throw new IllegalArgumentException("更新服务仅支持 http/https");
+            }
+            base = base.endsWith("/") ? base : base + "/";
+            URL manifestUrl = new URL(new URL(base), "api/update/android");
+            connection = (HttpURLConnection) manifestUrl.openConnection();
+            connection.setConnectTimeout(10000);
+            connection.setReadTimeout(10000);
+            connection.setRequestMethod("GET");
+            connection.setRequestProperty("Accept", "application/json");
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) {
+                throw new IOException("更新服务返回 HTTP " + status);
+            }
+            JSONObject manifest = new JSONObject(readStream(connection.getInputStream()));
+            int versionCode = manifest.optInt("versionCode", 0);
+            String versionName = manifest.optString("versionName", "");
+            String apkPath = manifest.optString("apkUrl", "");
+            if (versionCode <= 0 || apkPath.isEmpty()) {
+                throw new IOException("更新信息不完整");
+            }
+            URL apkUrl = new URL(new URL(base), apkPath);
+            int currentCode = currentVersionCode();
+            payload = new JSONObject();
+            payload.put("status", "ok");
+            payload.put("currentVersionCode", currentCode);
+            payload.put("currentVersionName", currentVersionName());
+            payload.put("versionCode", versionCode);
+            payload.put("versionName", versionName);
+            payload.put("updateAvailable", versionCode > currentCode);
+            payload.put("apkUrl", apkUrl.toString());
+            payload.put("sha256", manifest.optString("sha256", ""));
+            payload.put("size", manifest.optLong("size", 0));
+            payload.put("notes", manifest.optString("notes", ""));
+        } catch (Exception error) {
+            payload = errorPayload(error);
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
+        sendUpdateCallback("onCheck", payload);
+    }
+
+    private void doDownloadAndInstall(String apkUrl, String expectedSha256) {
+        synchronized (this) {
+            if (updateDownloading) {
+                return;
+            }
+            updateDownloading = true;
+        }
+        HttpURLConnection connection = null;
+        File tempFile = null;
+        try {
+            String rawUrl = apkUrl == null ? "" : apkUrl.trim();
+            if (rawUrl.isEmpty()) {
+                throw new IllegalArgumentException("安装包地址为空");
+            }
+            URL url = new URL(rawUrl);
+            String protocol = url.getProtocol();
+            if (!"http".equals(protocol) && !"https".equals(protocol)) {
+                throw new IllegalArgumentException("安装包仅支持 http/https");
+            }
+            File dir = new File(getCacheDir(), "updates");
+            if (!dir.exists() && !dir.mkdirs()) {
+                throw new IOException("无法创建更新目录");
+            }
+            tempFile = new File(dir, "chat-demo-update.apk.part");
+            if (tempFile.exists() && !tempFile.delete()) {
+                throw new IOException("无法清理旧的安装包缓存");
+            }
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(30000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestMethod("GET");
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) {
+                throw new IOException("下载安装包失败：HTTP " + status);
+            }
+            long total = connection.getContentLengthLong();
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            long loaded = 0;
+            int lastPercent = -1;
+            try (InputStream input = connection.getInputStream();
+                    FileOutputStream output = new FileOutputStream(tempFile)) {
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, read);
+                    digest.update(buffer, 0, read);
+                    loaded += read;
+                    if (total > 0) {
+                        int percent = (int) Math.min(100, loaded * 100 / total);
+                        if (percent != lastPercent && (percent % 2 == 0 || percent == 100)) {
+                            lastPercent = percent;
+                            sendDownloadProgress("downloading", percent, null);
+                        }
+                    }
+                }
+            }
+            if (loaded <= 0) {
+                throw new IOException("下载的安装包为空");
+            }
+            if (expectedSha256 != null && !expectedSha256.trim().isEmpty()) {
+                String actual = bytesToHex(digest.digest());
+                if (!actual.equalsIgnoreCase(expectedSha256.trim())) {
+                    throw new IOException("安装包校验失败");
+                }
+            }
+            File apkFile = new File(dir, "chat-demo-update.apk");
+            if (apkFile.exists() && !apkFile.delete()) {
+                throw new IOException("无法替换旧安装包");
+            }
+            if (!tempFile.renameTo(apkFile)) {
+                throw new IOException("保存安装包失败");
+            }
+            tempFile = null;
+            sendDownloadProgress("installing", 100, null);
+            if (!installApk(apkFile)) {
+                sendDownloadProgress("error", 0, "请在系统设置中允许安装未知应用后重试");
+            }
+        } catch (Exception error) {
+            sendDownloadProgress("error", 0, errorMessage(error));
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+            if (tempFile != null && tempFile.exists()) {
+                boolean ignored = tempFile.delete();
+            }
+            synchronized (this) {
+                updateDownloading = false;
+            }
+        }
+    }
+
+    private boolean installApk(File apkFile) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && !getPackageManager().canRequestPackageInstalls()) {
+            runOnUiThread(
+                    () -> {
+                        try {
+                            startActivity(
+                                    new Intent(
+                                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                            Uri.parse("package:" + getPackageName())));
+                        } catch (ActivityNotFoundException ignored) {
+                            Log.w(TAG, "Cannot open unknown-install-sources settings");
+                        }
+                    });
+            return false;
+        }
+        Uri apkUri = Uri.parse("content://" + getPackageName() + ".apkprovider/" + apkFile.getName());
+        runOnUiThread(
+                () -> {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_VIEW);
+                        intent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                        intent.addFlags(
+                                Intent.FLAG_ACTIVITY_NEW_TASK
+                                        | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        intent.setClipData(ClipData.newRawUri("apk", apkUri));
+                        startActivity(intent);
+                    } catch (ActivityNotFoundException error) {
+                        sendDownloadProgress("error", 0, "未找到 APK 安装程序");
+                    }
+                });
+        return true;
+    }
+
+    private static String readStream(InputStream input) throws IOException {
+        try (InputStream stream = input;
+                ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = stream.read(buffer)) != -1) {
+                output.write(buffer, 0, read);
+            }
+            return new String(output.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static JSONObject errorPayload(Throwable error) {
+        JSONObject payload = new JSONObject();
+        try {
+            payload.put("status", "error");
+            payload.put("message", errorMessage(error));
+        } catch (Exception ignored) {
+            Log.w(TAG, "Failed to serialize error payload");
+        }
+        return payload;
+    }
+
+    private static String errorMessage(Throwable error) {
+        if (error == null) {
+            return "未知错误";
+        }
+        String message = error.getMessage();
+        if (message == null || message.trim().isEmpty()) {
+            return error.getClass().getSimpleName();
+        }
+        return message.trim();
+    }
+
+    private static String bytesToHex(byte[] bytes) {
+        StringBuilder builder = new StringBuilder(bytes.length * 2);
+        for (byte value : bytes) {
+            builder.append(String.format(Locale.ROOT, "%02x", value));
+        }
+        return builder.toString();
     }
 
     private class LocalAssetWebViewClient extends WebViewClient {

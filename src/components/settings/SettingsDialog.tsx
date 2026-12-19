@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   IconDarkOutline16,
   IconDataOutline16,
@@ -26,6 +26,7 @@ import {
   setLocation,
   setThemePreference,
   setTtsVoice,
+  setUpdateUrl,
   useSettings,
   type ThemePreference,
 } from '../../services/settings.js'
@@ -39,7 +40,7 @@ import { closeSettings, useSettingsDialog, type SettingsSection } from './settin
 import styles from './Settings.module.css'
 
 /**
- * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置、HTTP 代理）、「数据管理」（导入、导出、删除）与「模型设置」（自定义模型 API、ASR、TTS、联网搜索）。
+ * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置、HTTP 代理、在线更新）、「数据管理」（导入、导出、删除）与「模型设置」（自定义模型 API、ASR、TTS、联网搜索）。
  * 桌面端为居中弹窗、左侧导航；移动端为底部弹层、导航横排在内容上方
  */
 export const SettingsDialog = () => {
@@ -106,6 +107,7 @@ const SettingsContent = ({
               <TtsVoiceSetting />
               <LocationSetting />
               <HttpProxySetting />
+              <UpdateSetting />
             </>
           ) : section === 'models' ? (
             <ModelProviderSection />
@@ -340,6 +342,233 @@ const HttpProxySetting = () => {
         />
       }
     />
+  )
+}
+
+type AndroidUpdateCheck = {
+  status?: 'ok' | 'error'
+  message?: string
+  updateAvailable?: boolean
+  versionCode?: number
+  versionName?: string
+  apkUrl?: string
+  sha256?: string
+  notes?: string
+}
+
+type AndroidUpdateProgress = {
+  status?: 'downloading' | 'installing' | 'error' | 'done'
+  percent?: number
+  message?: string
+}
+
+type AvailableUpdate = {
+  versionName: string
+  apkUrl: string
+  sha256: string
+  notes: string
+}
+
+/** 安卓在线检查更新与 APK 升级；网页版没有原生桥时不显示 */
+const UpdateSetting = () => {
+  const t = useTranslate()
+  const updateUrl = useSettings((state) => state.updateUrl)
+  const bridge = typeof window === 'undefined' ? undefined : window.ChatDemoAndroid
+  const [checkBusy, setCheckBusy] = useState(false)
+  const [status, setStatus] = useState<Status>(null)
+  const [update, setUpdate] = useState<AvailableUpdate | null>(null)
+  const [progress, setProgress] = useState<number | null>(null)
+  const [downloadBusy, setDownloadBusy] = useState(false)
+  const [downloadStatus, setDownloadStatus] = useState<Status>(null)
+
+  useEffect(() => {
+    if (!bridge) {
+      return
+    }
+    const describeError = (error: unknown) =>
+      error instanceof Error ? error.message : String(error)
+    const handlers: ChatDemoUpdateCallbacks = {
+      onCheck: (raw: string) => {
+        setCheckBusy(false)
+        try {
+          const payload = JSON.parse(raw) as AndroidUpdateCheck
+          if (payload.status !== 'ok') {
+            setUpdate(null)
+            setStatus({
+              key: 'updateCheckFailed',
+              params: { message: payload.message || t('updateUnknownError') },
+              error: true,
+            })
+            return
+          }
+          if (payload.updateAvailable && payload.apkUrl) {
+            const versionName = payload.versionName || String(payload.versionCode ?? '')
+            setUpdate({
+              versionName,
+              apkUrl: payload.apkUrl,
+              sha256: payload.sha256 ?? '',
+              notes: payload.notes ?? '',
+            })
+            setStatus(null)
+          } else {
+            setUpdate(null)
+            setStatus({ key: 'updateLatest' })
+          }
+        } catch (error) {
+          setUpdate(null)
+          setStatus({
+            key: 'updateCheckFailed',
+            params: { message: describeError(error) },
+            error: true,
+          })
+        }
+      },
+      onProgress: (raw: string) => {
+        try {
+          const payload = JSON.parse(raw) as AndroidUpdateProgress
+          if (payload.status === 'downloading') {
+            setDownloadBusy(true)
+            setProgress(typeof payload.percent === 'number' ? payload.percent : null)
+            setDownloadStatus(null)
+          } else if (payload.status === 'installing') {
+            setDownloadBusy(false)
+            setProgress(100)
+            setDownloadStatus({ key: 'updateInstalling' })
+          } else if (payload.status === 'error') {
+            setDownloadBusy(false)
+            setProgress(null)
+            setDownloadStatus({
+              key: 'updateDownloadFailed',
+              params: { message: payload.message || t('updateUnknownError') },
+              error: true,
+            })
+          } else {
+            setDownloadBusy(false)
+          }
+        } catch (error) {
+          setDownloadBusy(false)
+          setDownloadStatus({
+            key: 'updateDownloadFailed',
+            params: { message: describeError(error) },
+            error: true,
+          })
+        }
+      },
+    }
+    window.__chatDemoUpdate = handlers
+    return () => {
+      if (window.__chatDemoUpdate === handlers) {
+        delete window.__chatDemoUpdate
+      }
+    }
+  }, [bridge, t])
+
+  if (!bridge) {
+    return null
+  }
+
+  const currentVersion = bridge.getVersionName() || String(bridge.getVersionCode())
+
+  const check = () => {
+    const url = updateUrl.trim()
+    if (url.length === 0) {
+      setStatus({ key: 'updateServiceUrlMissing', error: true })
+      return
+    }
+    setUpdate(null)
+    setProgress(null)
+    setDownloadStatus(null)
+    setCheckBusy(true)
+    setStatus({ key: 'checkingUpdate' })
+    try {
+      bridge.checkUpdate(url)
+    } catch (error) {
+      setCheckBusy(false)
+      setStatus({
+        key: 'updateCheckFailed',
+        params: { message: error instanceof Error ? error.message : String(error) },
+        error: true,
+      })
+    }
+  }
+
+  const startDownload = () => {
+    if (!update) {
+      return
+    }
+    setDownloadBusy(true)
+    setProgress(null)
+    setDownloadStatus(null)
+    try {
+      bridge.downloadAndInstall(update.apkUrl, update.sha256)
+    } catch (error) {
+      setDownloadBusy(false)
+      setDownloadStatus({
+        key: 'updateDownloadFailed',
+        params: { message: error instanceof Error ? error.message : String(error) },
+        error: true,
+      })
+    }
+  }
+
+  return (
+    <>
+      <SettingCell
+        className={styles.updateCell}
+        label={t('updateServiceUrl')}
+        status={null}
+        action={
+          <input
+            className={styles.updateInput}
+            type="text"
+            value={updateUrl}
+            aria-label={t('updateServiceUrl')}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(event) => setUpdateUrl(event.target.value)}
+          />
+        }
+      />
+      <SettingCell
+        label={t('checkUpdate')}
+        description={t('currentVersion', { version: currentVersion })}
+        status={status}
+        action={
+          <Button
+            variant="outlined"
+            size="m"
+            className={styles.cellButton}
+            disabled={checkBusy}
+            onClick={check}
+          >
+            {checkBusy ? t('checkingUpdate') : t('checkUpdate')}
+          </Button>
+        }
+      />
+      {update ? (
+        <SettingCell
+          label={t('updateAvailable', { version: update.versionName })}
+          description={update.notes || undefined}
+          status={
+            downloadStatus ??
+            (progress !== null
+              ? { key: 'updateDownloading', params: { percent: String(progress) } }
+              : null)
+          }
+          action={
+            <Button
+              variant="outlined"
+              size="m"
+              className={styles.cellButton}
+              disabled={downloadBusy}
+              onClick={startDownload}
+            >
+              {t('updateDownload')}
+            </Button>
+          }
+        />
+      ) : null}
+    </>
   )
 }
 

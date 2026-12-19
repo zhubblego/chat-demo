@@ -4,6 +4,7 @@ build/
 .gradle/
 android/local.properties
 android/app/src/main/assets/www/
+updates/
 .pnpm-store/
 .cache/
 *.log

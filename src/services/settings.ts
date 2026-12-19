@@ -62,6 +62,8 @@ type Settings = {
   webSearch: WebSearchSettings
   /** 应用的 HTTP 代理，空字符串表示直连 */
   httpProxy: string
+  /** 安卓在线升级服务地址，空字符串表示未配置 */
+  updateUrl: string
   locale: Locale
   themePreference: ThemePreference
   location: UserLocation | null
@@ -77,6 +79,7 @@ const KEYS = {
   speech: 'chat-demo:speech',
   webSearch: 'chat-demo:web-search',
   httpProxy: 'chat-demo:http-proxy',
+  updateUrl: 'chat-demo:update-url',
   locale: 'chat-demo:locale',
   location: 'chat-demo:location',
   themePreference: 'chat-demo:theme-preference',
@@ -245,6 +248,7 @@ export const useSettings = create<Settings>(() => ({
   speech: initialSpeech(),
   webSearch: initialWebSearch(),
   httpProxy: read(KEYS.httpProxy) ?? '',
+  updateUrl: read(KEYS.updateUrl) ?? '',
   locale: initialLocale(),
   location: initialLocation(),
   themePreference: initialThemePreference(),
@@ -412,6 +416,11 @@ export const getHttpProxy = (): string => {
 export const setHttpProxy = (httpProxy: string) => {
   write(KEYS.httpProxy, httpProxy.length > 0 ? httpProxy : null)
   useSettings.setState({ httpProxy })
+}
+
+export const setUpdateUrl = (updateUrl: string) => {
+  write(KEYS.updateUrl, updateUrl.length > 0 ? updateUrl : null)
+  useSettings.setState({ updateUrl })
 }
 
 export const setLocale = (locale: Locale) => {

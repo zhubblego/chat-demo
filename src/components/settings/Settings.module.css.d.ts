@@ -38,5 +38,7 @@ declare const styles: {
   readonly deleteActions: string
   readonly proxyCell: string
   readonly proxyInput: string
+  readonly updateCell: string
+  readonly updateInput: string
 }
 export = styles

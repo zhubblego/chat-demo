@@ -12,7 +12,9 @@
     "lint": "oxlint src rspack.config.ts",
     "format": "oxfmt --write .",
     "android:sync": "node scripts/sync-android-assets.mjs",
-    "android:build": "pnpm build && pnpm android:sync && node scripts/android-gradle.mjs assembleDebug"
+    "android:build": "pnpm build && pnpm android:sync && node scripts/android-gradle.mjs assembleDebug",
+    "android:publish": "pnpm android:build && node scripts/publish-android-update.mjs",
+    "update:server": "docker compose -f update-server/docker-compose.yml up -d --build"
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",
