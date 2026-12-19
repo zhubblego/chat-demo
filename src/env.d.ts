@@ -13,3 +13,35 @@ declare module 'prismjs/components/*' {}
 
 /** KaTeX 化学公式扩展通过副作用注册到 KaTeX */
 declare module 'katex/contrib/mhchem' {}
+
+/** piper-tts-web 没有自带类型声明，只声明本地语音用到的部分 */
+declare module 'piper-tts-web' {
+  export interface PiperVoiceProvider {
+    fetch(name: string): Promise<[unknown, string]>
+    destroy(): void
+  }
+
+  export class OnnxWebRuntime {
+    constructor(options?: { basePath?: string; numThreads?: number })
+    destroy(): void
+  }
+
+  export class PhonemizeWebRuntime {
+    constructor(options?: { basePath?: string })
+    destroy(): void
+  }
+
+  export class PiperWebEngine {
+    constructor(options?: {
+      onnxRuntime?: OnnxWebRuntime
+      phonemizeRuntime?: PhonemizeWebRuntime
+      voiceProvider?: PiperVoiceProvider
+    })
+    generate(
+      text: string,
+      voice: string,
+      speaker?: number
+    ): Promise<{ file: Blob; duration: number; phonemeData: unknown }>
+    destroy(): void
+  }
+}

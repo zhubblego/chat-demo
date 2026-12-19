@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TranslationMessage } from '../../i18n/index.js'
 import { transcribe } from '../../services/api/speech.js'
+import { transcribeLocal } from '../../services/localModels.js'
 import { startRecording, type Recording } from '../../services/speech/recorder.js'
-import { getActiveTarget, getProviderSpeechModel } from '../../services/settings.js'
+import {
+  getSpeechChoice,
+  getSpeechRemoteModel,
+  getSpeechTarget,
+} from '../../services/settings.js'
 import { showToast } from '../base/toastState.js'
 
 export type VoiceInputStatus = 'idle' | 'recording' | 'transcribing'
@@ -75,12 +80,23 @@ export const useVoiceInput = (onText: (text: string) => void) => {
       controller = new AbortController()
       controllerRef.current = controller
       setStatus('transcribing')
-      const target = getActiveTarget()
-      if (!target) {
-        showToast({ key: 'voiceInputFailed' })
-        return
+      const choice = getSpeechChoice('asr')
+      let text: string
+      if (choice.kind === 'local') {
+        text = await transcribeLocal(choice.tier, audio, controller.signal)
+      } else {
+        const target = getSpeechTarget(choice)
+        if (!target) {
+          showToast({ key: 'voiceInputFailed' })
+          return
+        }
+        text = await transcribe(
+          target,
+          audio,
+          getSpeechRemoteModel('asr', choice),
+          controller.signal
+        )
       }
-      const text = await transcribe(target, audio, getProviderSpeechModel('asr'), controller.signal)
       if (controller.signal.aborted || operationRef.current !== operation) {
         return
       }

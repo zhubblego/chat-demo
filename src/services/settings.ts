@@ -40,10 +40,22 @@ export type ActiveModel = {
   reasoningEffort?: string
 }
 
-/** 本机设置，存 localStorage：模型提供商、当前模型、语言、主题、位置、朗读音色、深度思考与智能搜索开关、侧边栏收起状态 */
+/** 本地语音模型的轻、中、重三档 */
+export type LocalModelTier = 'light' | 'medium' | 'heavy'
+
+/** 语音识别 / 语音合成的模型来源：自动按模型名匹配、指定自定义模型、或本地浏览器模型 */
+export type SpeechChoice =
+  | { kind: 'auto' }
+  | { kind: 'custom'; provider: string; model: string }
+  | { kind: 'local'; tier: LocalModelTier }
+
+export type SpeechSettings = { asr: SpeechChoice; tts: SpeechChoice }
+
+/** 本机设置，存 localStorage：模型提供商、当前模型、语音模型、语言、主题、位置、朗读音色、智能搜索开关、侧边栏收起状态 */
 type Settings = {
   providers: Provider[]
   activeModel: ActiveModel | null
+  speech: SpeechSettings
   locale: Locale
   themePreference: ThemePreference
   location: UserLocation | null
@@ -56,6 +68,7 @@ type Settings = {
 const KEYS = {
   providers: 'chat-demo:providers',
   activeModel: 'chat-demo:active-model',
+  speech: 'chat-demo:speech',
   locale: 'chat-demo:locale',
   location: 'chat-demo:location',
   themePreference: 'chat-demo:theme-preference',
@@ -176,9 +189,42 @@ const initialActive = (): ActiveModel | null => {
   return findModel(providers, active) ? active : pickFirstModel(providers)
 }
 
+const isSpeechChoice = (value: unknown): value is SpeechChoice => {
+  if (!isRecord(value)) {
+    return false
+  }
+  if (value.kind === 'auto') {
+    return true
+  }
+  if (value.kind === 'local') {
+    return value.tier === 'light' || value.tier === 'medium' || value.tier === 'heavy'
+  }
+  return (
+    value.kind === 'custom' &&
+    typeof value.provider === 'string' &&
+    typeof value.model === 'string'
+  )
+}
+
+const initialSpeech = (): SpeechSettings => {
+  try {
+    const raw: unknown = JSON.parse(read(KEYS.speech) ?? 'null')
+    if (isRecord(raw)) {
+      return {
+        asr: isSpeechChoice(raw.asr) ? raw.asr : { kind: 'auto' },
+        tts: isSpeechChoice(raw.tts) ? raw.tts : { kind: 'auto' },
+      }
+    }
+  } catch {
+    // 无效存储回退到自动匹配
+  }
+  return { asr: { kind: 'auto' }, tts: { kind: 'auto' } }
+}
+
 export const useSettings = create<Settings>(() => ({
   providers: initialProviders(),
   activeModel: initialActive(),
+  speech: initialSpeech(),
   locale: initialLocale(),
   location: initialLocation(),
   themePreference: initialThemePreference(),
@@ -255,6 +301,28 @@ export const getProviderSpeechModel = (kind: 'asr' | 'tts'): string | undefined 
       : /(^|[-_/])tts([-_/]|$)|speech/i
   return provider.models.find((model) => pattern.test(model.id))?.id
 }
+
+export const getSpeechChoice = (kind: 'asr' | 'tts'): SpeechChoice =>
+  useSettings.getState().speech[kind]
+
+export const setSpeechChoice = (kind: 'asr' | 'tts', choice: SpeechChoice) => {
+  const speech = { ...useSettings.getState().speech, [kind]: choice }
+  write(KEYS.speech, JSON.stringify(speech))
+  useSettings.setState({ speech })
+}
+
+/** 语音请求的接口地址：指定了自定义模型时跟随该模型所属提供商，否则跟随当前提供商 */
+export const getSpeechTarget = (
+  choice: SpeechChoice
+): { baseURL: string; apiKey: string } | null =>
+  choice.kind === 'custom' ? getTargetForProvider(choice.provider) : getActiveTarget()
+
+/** 语音请求的远程模型：指定了自定义模型用指定值，自动模式继续按模型名匹配 */
+export const getSpeechRemoteModel = (
+  kind: 'asr' | 'tts',
+  choice: SpeechChoice
+): string | undefined =>
+  choice.kind === 'custom' ? choice.model : getProviderSpeechModel(kind)
 
 /** 把提供商配置写入 localStorage；保留已有提供商的未知字段，不在这里做字段裁剪 */
 export const addProvider = (provider: Provider) => {

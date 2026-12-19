@@ -7,6 +7,10 @@ import { rspack, type Configuration } from '@rspack/core'
 const dev = process.env.NODE_ENV !== 'production'
 const targets = ['chrome >= 105', 'edge >= 105', 'safari >= 16', 'firefox >= 110']
 const root = path.dirname(fileURLToPath(import.meta.url))
+const transformersDist = path.dirname(
+  fileURLToPath(import.meta.resolve('@huggingface/transformers'))
+)
+const piperDist = path.dirname(fileURLToPath(import.meta.resolve('piper-tts-web')))
 const { version } = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8')
 ) as { version: string }
@@ -82,7 +86,19 @@ export const createConfig = ({
     }),
     new rspack.DefinePlugin({ __API_ORIGIN__: JSON.stringify(apiOrigin) }),
     new rspack.CopyRspackPlugin({
-      patterns: [{ from: path.resolve(root, 'LICENSE'), to: 'LICENSE', toType: 'file' }],
+      patterns: [
+        { from: path.resolve(root, 'LICENSE'), to: 'LICENSE', toType: 'file' },
+        {
+          from: path.join(transformersDist, 'ort-wasm-simd-threaded.jsep.mjs'),
+          to: 'ort/ort-wasm-simd-threaded.jsep.mjs',
+        },
+        {
+          from: path.join(transformersDist, 'ort-wasm-simd-threaded.jsep.wasm'),
+          to: 'ort/ort-wasm-simd-threaded.jsep.wasm',
+        },
+        { from: path.join(piperDist, 'onnx'), to: 'onnx' },
+        { from: path.join(piperDist, 'piper'), to: 'piper' },
+      ],
     }),
   ],
   performance: { hints: false },

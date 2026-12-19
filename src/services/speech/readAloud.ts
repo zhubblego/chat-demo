@@ -3,7 +3,13 @@ import type { TranslationMessage } from '../../i18n/index.js'
 import { ApiError } from '../api/client.js'
 import { classifyApiError } from '../api/errors.js'
 import { synthesize, TTS_SAMPLE_RATE } from '../api/speech.js'
-import { getActiveTarget, getProviderSpeechModel, useSettings } from '../settings.js'
+import { localTtsSampleRate, synthesizeLocal } from '../localModels.js'
+import {
+  getSpeechChoice,
+  getSpeechRemoteModel,
+  getSpeechTarget,
+  useSettings,
+} from '../settings.js'
 
 /**
  * 朗读：同一时间只读一条回复。
@@ -88,30 +94,41 @@ export const toggleReadAloud = (
     return
   }
   const controller = new AbortController()
-  const context = new AudioContext({ sampleRate: TTS_SAMPLE_RATE })
-  current = { controller, context }
-  useReadAloud.setState({ messageId, status: 'loading' })
-  // 音色与当前提供商在开始朗读时读取，设置中切换后下一次朗读生效
+  // 音色、语音模型与当前提供商在开始朗读时读取，设置中切换后下一次朗读生效
   const { ttsVoice } = useSettings.getState()
-  const target = getActiveTarget()
-  if (!target) {
+  const choice = getSpeechChoice('tts')
+  const localTier = choice.kind === 'local' ? choice.tier : null
+  const target = localTier === null ? getSpeechTarget(choice) : null
+  if (localTier === null && !target) {
     useReadAloud.setState({ messageId: null, status: 'idle' })
     onError(new ApiError('network', 'No model provider configured'))
     return
   }
+  const sampleRate = localTier === null ? TTS_SAMPLE_RATE : localTtsSampleRate(localTier)
+  const context = new AudioContext({ sampleRate })
+  current = { controller, context }
+  useReadAloud.setState({ messageId, status: 'loading' })
 
   void (async () => {
     let nextTime = 0
     let lastSource: AudioBufferSourceNode | null = null
     let rest = new Uint8Array(0)
     try {
-      const stream = await synthesize(
-        target,
-        text,
-        ttsVoice,
-        getProviderSpeechModel('tts'),
-        controller.signal
-      )
+      let stream: ReadableStream<Uint8Array>
+      if (localTier !== null) {
+        stream = await synthesizeLocal(localTier, text, controller.signal)
+      } else {
+        if (!target) {
+          throw new ApiError('network', 'No model provider configured')
+        }
+        stream = await synthesize(
+          target,
+          text,
+          ttsVoice,
+          getSpeechRemoteModel('tts', choice),
+          controller.signal
+        )
+      }
       const reader = stream.getReader()
       controller.signal.addEventListener('abort', () => void reader.cancel().catch(() => {}))
       for (;;) {
@@ -127,7 +144,7 @@ export const toggleReadAloud = (
         if (samples.length === 0) {
           continue
         }
-        const buffer = context.createBuffer(1, samples.length, TTS_SAMPLE_RATE)
+        const buffer = context.createBuffer(1, samples.length, sampleRate)
         buffer.copyToChannel(samples, 0)
         const source = context.createBufferSource()
         source.buffer = buffer

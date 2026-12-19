@@ -1,10 +1,14 @@
+import clsx from 'clsx'
 import { useState } from 'react'
 import { removeProvider, useSettings } from '../../services/settings.js'
 import { useTranslate } from '../../i18n/index.js'
 import { Modal } from '../base/Modal.js'
 import { CustomProviderCard } from './CustomProviderCard.js'
 import { ModelSelect } from './ModelSelect.js'
+import { SpeechSettingsPanel } from './SpeechSettingsPanel.js'
 import styles from './ModelsSettings.module.css'
+
+type ProviderTab = 'api' | 'asr' | 'tts'
 
 const PlusIcon = () => (
   <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
@@ -24,6 +28,7 @@ const PlusIcon = () => (
 export const ModelProviderSection = () => {
   const t = useTranslate()
   const providers = useSettings((state) => state.providers)
+  const [tab, setTab] = useState<ProviderTab>('api')
   const [addOpen, setAddOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
@@ -42,7 +47,29 @@ export const ModelProviderSection = () => {
 
   return (
     <div className={styles.section}>
-      {providers.length === 0 ? (
+      <div className={styles.tabBar} role="tablist">
+        {(
+          [
+            ['api', 'customModelApi'],
+            ['asr', 'speechAsrTab'],
+            ['tts', 'speechTtsTab'],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={tab === value}
+            className={clsx(styles.tab, tab === value && styles.tabActive)}
+            onClick={() => setTab(value)}
+          >
+            {t(label)}
+          </button>
+        ))}
+      </div>
+      {tab === 'api' ? (
+        <>
+          {providers.length === 0 ? (
         <p className={styles.emptyHint}>{t('providersEmpty')}</p>
       ) : (
         <ul className={styles.rows}>
@@ -97,7 +124,11 @@ export const ModelProviderSection = () => {
           </button>
         ) : null}
       </div>
-      <ModelSelect />
+          <ModelSelect />
+        </>
+      ) : (
+        <SpeechSettingsPanel kind={tab} />
+      )}
       {deleting !== undefined ? (
         <Modal
           onClose={() => setDeleteTarget(null)}
