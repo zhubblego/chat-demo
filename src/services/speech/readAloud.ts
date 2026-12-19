@@ -4,12 +4,7 @@ import { ApiError } from '../api/client.js'
 import { classifyApiError } from '../api/errors.js'
 import { synthesize, TTS_SAMPLE_RATE } from '../api/speech.js'
 import { localTtsSampleRate, synthesizeLocal } from '../localModels.js'
-import {
-  getSpeechChoice,
-  getSpeechRemoteModel,
-  getSpeechTarget,
-  useSettings,
-} from '../settings.js'
+import { getSpeechChoice, getSpeechRemoteModel, getSpeechTarget, useSettings } from '../settings.js'
 
 /**
  * 朗读：同一时间只读一条回复。

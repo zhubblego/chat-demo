@@ -51,11 +51,13 @@ export type SpeechChoice =
 
 export type SpeechSettings = { asr: SpeechChoice; tts: SpeechChoice }
 
-/** 本机设置，存 localStorage：模型提供商、当前模型、语音模型、语言、主题、位置、朗读音色、智能搜索开关、侧边栏收起状态 */
+/** 本机设置，存 localStorage：模型提供商、当前模型、语音模型、HTTP 代理、语言、主题、位置、朗读音色、智能搜索开关、侧边栏收起状态 */
 type Settings = {
   providers: Provider[]
   activeModel: ActiveModel | null
   speech: SpeechSettings
+  /** 下载本地语音模型时使用的 HTTP 代理，空字符串表示直连 */
+  httpProxy: string
   locale: Locale
   themePreference: ThemePreference
   location: UserLocation | null
@@ -69,6 +71,7 @@ const KEYS = {
   providers: 'chat-demo:providers',
   activeModel: 'chat-demo:active-model',
   speech: 'chat-demo:speech',
+  httpProxy: 'chat-demo:http-proxy',
   locale: 'chat-demo:locale',
   location: 'chat-demo:location',
   themePreference: 'chat-demo:theme-preference',
@@ -225,6 +228,7 @@ export const useSettings = create<Settings>(() => ({
   providers: initialProviders(),
   activeModel: initialActive(),
   speech: initialSpeech(),
+  httpProxy: read(KEYS.httpProxy) ?? '',
   locale: initialLocale(),
   location: initialLocation(),
   themePreference: initialThemePreference(),
@@ -377,6 +381,19 @@ export const setActiveReasoningEffort = (model: string, reasoningEffort: string 
     return
   }
   persistActiveModel({ ...current, reasoningEffort })
+}
+
+export const getHttpProxy = (): string => {
+  const value = useSettings.getState().httpProxy.trim()
+  if (value.length === 0) {
+    return ''
+  }
+  return /^https?:\/\//i.test(value) ? value : `http://${value}`
+}
+
+export const setHttpProxy = (httpProxy: string) => {
+  write(KEYS.httpProxy, httpProxy.length > 0 ? httpProxy : null)
+  useSettings.setState({ httpProxy })
 }
 
 export const setLocale = (locale: Locale) => {

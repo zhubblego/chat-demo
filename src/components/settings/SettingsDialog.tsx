@@ -20,6 +20,7 @@ import { useChatStore } from '../../services/chat/store.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
 import {
   isChineseBrowser,
+  setHttpProxy,
   setLocale,
   setLocation,
   setThemePreference,
@@ -102,6 +103,7 @@ const SettingsContent = ({
               <LocaleSetting />
               <TtsVoiceSetting />
               <LocationSetting />
+              <HttpProxySetting />
             </>
           ) : (
             <>
@@ -309,6 +311,30 @@ const TtsVoiceSetting = () => {
             { value: 'tide', label: t('settingsTtsVoiceTide') },
           ]}
           onChange={setTtsVoice}
+        />
+      }
+    />
+  )
+}
+
+const HttpProxySetting = () => {
+  const t = useTranslate()
+  const httpProxy = useSettings((state) => state.httpProxy)
+  return (
+    <SettingCell
+      label={t('settingsHttpProxy')}
+      description={t('settingsHttpProxyDescription')}
+      status={null}
+      action={
+        <input
+          className={styles.proxyInput}
+          type="text"
+          value={httpProxy}
+          placeholder={t('settingsHttpProxyPlaceholder')}
+          aria-label={t('settingsHttpProxy')}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(event) => setHttpProxy(event.target.value)}
         />
       }
     />

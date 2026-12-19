@@ -102,6 +102,9 @@ importers:
       typescript:
         specifier: 7.0.2
         version: 7.0.2
+      undici:
+        specifier: ^8.14.1
+        version: 8.14.1
 
 packages:
 
@@ -1794,6 +1797,10 @@ packages:
 
   undici-types@5.26.4:
     resolution: {integrity: sha512-nSNuWyiXbGptNQjUVhJGKA0KufCryCa6yjc2IAfg4HRblpUNgF5xhqEXNO3+F8cVYFiJsIgurydTuKphzszEmA==}
+
+  undici@8.14.1:
+    resolution: {integrity: sha512-mZ8eZekRw1Cv94xAigmXNwZJqvLz8VSt4w61TYkf61twqjTMog818vNzOIbnnuUeyWE5VrKQHG3607WVwRHEGQ==}
+    engines: {node: '>=22.19.0'}
 
   unist-util-is@6.0.1:
     resolution: {integrity: sha512-LsiILbtBETkDz8I9p1dQ0uyRUWuaQzd/cuEeS1hoRSyW5E5XGmTzlwY1OrNzzakGowI9Dr/I8HVaw4hTtnxy8g==}
@@ -3617,6 +3624,8 @@ snapshots:
   ufo@1.6.4: {}
 
   undici-types@5.26.4: {}
+
+  undici@8.14.1: {}
 
   unist-util-is@6.0.1:
     dependencies:

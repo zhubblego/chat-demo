@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from '@rspack/cli'
 import { rspack, type Configuration } from '@rspack/core'
+import { fetch as undiciFetch, ProxyAgent } from 'undici'
 
 const dev = process.env.NODE_ENV !== 'production'
 const targets = ['chrome >= 105', 'edge >= 105', 'safari >= 16', 'firefox >= 110']
@@ -18,6 +20,126 @@ const { version } = JSON.parse(
 const cssLoader = {
   loader: 'builtin:lightningcss-loader',
   options: { targets },
+}
+
+const MODEL_PROXY_PATH = '/__chat_demo_proxy'
+const ALLOWED_MODEL_HOSTS = ['huggingface.co', 'hf-mirror.com', 'hf.co']
+
+const isAllowedModelUrl = (raw: string): boolean => {
+  try {
+    const url = new URL(raw)
+    if (url.protocol !== 'https:') {
+      return false
+    }
+    const host = url.hostname.toLowerCase()
+    return ALLOWED_MODEL_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`))
+  } catch {
+    return false
+  }
+}
+
+/** 开发服务器端代理：浏览器无法直接设置 HTTP 代理，页面通过本接口用配置的代理转发模型下载 */
+const handleModelProxy = async (
+  req: IncomingMessage,
+  res: ServerResponse
+): Promise<void> => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.statusCode = 405
+    res.end('Method Not Allowed')
+    return
+  }
+  let requestUrl: URL
+  try {
+    requestUrl = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
+  } catch {
+    res.statusCode = 400
+    res.end('Bad Request')
+    return
+  }
+  const target = requestUrl.searchParams.get('url') ?? ''
+  if (!isAllowedModelUrl(target)) {
+    res.statusCode = 403
+    res.end('Forbidden target')
+    return
+  }
+  const rawProxy = req.headers['x-chat-demo-proxy']
+  const proxyHeader = Array.isArray(rawProxy) ? rawProxy[0] : rawProxy
+  if (!proxyHeader) {
+    res.statusCode = 400
+    res.end('Missing proxy')
+    return
+  }
+  let proxyUrl: string
+  try {
+    proxyUrl = decodeURIComponent(proxyHeader)
+    const parsed = new URL(proxyUrl)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('unsupported proxy protocol')
+    }
+  } catch {
+    res.statusCode = 400
+    res.end('Invalid proxy')
+    return
+  }
+  const controller = new AbortController()
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      controller.abort()
+    }
+  })
+  let dispatcher: ProxyAgent | undefined
+  try {
+    dispatcher = new ProxyAgent(proxyUrl)
+    const upstream = await undiciFetch(target, {
+      method: req.method,
+      dispatcher,
+      redirect: 'follow',
+      signal: controller.signal,
+    })
+    res.statusCode = upstream.status
+    const compressed = upstream.headers.get('content-encoding') !== null
+    for (const name of [
+      'content-type',
+      'content-length',
+      'content-range',
+      'accept-ranges',
+      'etag',
+      'last-modified',
+    ]) {
+      if (name === 'content-length' && compressed) {
+        continue
+      }
+      const value = upstream.headers.get(name)
+      if (value) {
+        res.setHeader(name, value)
+      }
+    }
+    res.setHeader('Cache-Control', 'no-store')
+    if (req.method === 'HEAD' || !upstream.body) {
+      res.end()
+      return
+    }
+    const reader = upstream.body.getReader()
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) {
+        break
+      }
+      if (value && !res.writableEnded) {
+        res.write(Buffer.from(value))
+      }
+    }
+    res.end()
+  } catch (error) {
+    if (!res.headersSent) {
+      res.statusCode = 502
+      res.end(error instanceof Error ? error.message : String(error))
+    } else if (!res.writableEnded) {
+      res.end()
+    }
+  } finally {
+    await dispatcher?.close().catch(() => {})
+  }
 }
 
 type ConfigOptions = {
@@ -102,7 +224,26 @@ export const createConfig = ({
     }),
   ],
   performance: { hints: false },
-  devServer: { port: 8090, ...devServer },
+  devServer: {
+    port: 8090,
+    ...devServer,
+    setupMiddlewares: (middlewares, server) => {
+      // SAFETY: rspack dev server 的 app 实际是 Connect 实例，类型只暴露基础 Server；这里只用 use 注册中间件
+      const app = server.app as unknown as {
+        use: (
+          fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void
+        ) => void
+      } | undefined
+      app?.use((req, res, next) => {
+        if (!(req.url ?? '').startsWith(MODEL_PROXY_PATH)) {
+          next()
+          return
+        }
+        void handleModelProxy(req, res)
+      })
+      return middlewares
+    },
+  },
 })
 
 /**

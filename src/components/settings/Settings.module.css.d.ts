@@ -36,6 +36,7 @@ declare const styles: {
   readonly "importConfirmText": string;
   readonly "deleteConfirm": string;
   readonly "deleteActions": string;
+  readonly "proxyInput": string;
 };
 export = styles;
 
