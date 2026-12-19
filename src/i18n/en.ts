@@ -166,6 +166,8 @@ export const en = {
   voiceInputNoDevice: 'No microphone detected',
   voiceInputTooLong: 'Recording is too long. Please shorten it and try again.',
   voiceInputFailed: 'Speech recognition failed. Please try again later.',
+  voiceInputFailedDetail: 'Speech recognition failed: {message}',
+  voiceInputNoProvider: 'Configure a provider and ASR model in Model settings first',
   voiceInputEmpty: 'No speech detected',
   voiceInputLimitReached: 'Maximum recording length reached',
   voiceInputRequiresHttps: 'Voice input requires HTTPS',

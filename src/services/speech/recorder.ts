@@ -21,9 +21,7 @@ export type Recording = {
 
 /** 开始录音；到达时长上限时调用 onLimit，由调用方决定何时 stop */
 export const startRecording = async (onLimit: () => void): Promise<Recording> => {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-  })
+  let stream: MediaStream | undefined
   let context: AudioContext | undefined
   let source: MediaStreamAudioSourceNode | undefined
   let processor: ScriptProcessorNode | undefined
@@ -46,15 +44,20 @@ export const startRecording = async (onLimit: () => void): Promise<Recording> =>
         // 继续释放其余资源。
       }
     }
-    for (const track of stream.getTracks()) {
+    for (const track of stream?.getTracks() ?? []) {
       track.stop()
     }
     void context?.close().catch(() => {})
   }
 
   try {
+    // 在用户手势内先创建 AudioContext，避免等待系统授权后处于 suspended
     context = new AudioContext({ sampleRate: SAMPLE_RATE })
-    source = context.createMediaStreamSource(stream)
+    const mediaStream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+    })
+    stream = mediaStream
+    source = context.createMediaStreamSource(mediaStream)
     processor = context.createScriptProcessor(BUFFER_SIZE, 1, 1)
     // 频谱分析用：串在录音链路中间（原样透传），WebKit 不会处理未连到输出的分析节点
     analyser = context.createAnalyser()

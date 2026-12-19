@@ -157,6 +157,8 @@ export const zh = {
   voiceInputNoDevice: '未检测到麦克风',
   voiceInputTooLong: '录音过长，请缩短后重试',
   voiceInputFailed: '语音识别失败，请稍后再试',
+  voiceInputFailedDetail: '语音识别失败：{message}',
+  voiceInputNoProvider: '请先在模型设置中配置提供商和 ASR 模型',
   voiceInputEmpty: '未识别到语音内容',
   voiceInputLimitReached: '已达到单次录音时长上限',
   voiceInputRequiresHttps: '非 HTTPS 页面无法使用语音输入',

@@ -14,6 +14,11 @@ export type VoiceInputStatus = 'idle' | 'recording' | 'transcribing'
  */
 const AVAILABLE = typeof window === 'undefined' || window.isSecureContext
 
+const errorMessage = (error: unknown): string => {
+  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  return raw.replace(/\s+/g, ' ').trim().slice(0, 120)
+}
+
 const describeRecordingError = (error: unknown): TranslationMessage => {
   if (error instanceof DOMException) {
     if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
@@ -23,7 +28,10 @@ const describeRecordingError = (error: unknown): TranslationMessage => {
       return { key: 'voiceInputNoDevice' }
     }
   }
-  return { key: 'voiceInputFailed' }
+  const message = errorMessage(error)
+  return message.length > 0
+    ? { key: 'voiceInputFailedDetail', params: { message } }
+    : { key: 'voiceInputFailed' }
 }
 
 /**
@@ -83,7 +91,7 @@ export const useVoiceInput = (onText: (text: string) => void) => {
       } else {
         const target = getSpeechTarget(choice)
         if (!target) {
-          showToast({ key: 'voiceInputFailed' })
+          showToast({ key: 'voiceInputNoProvider' })
           return
         }
         text = await transcribe(
@@ -101,9 +109,14 @@ export const useVoiceInput = (onText: (text: string) => void) => {
       } else {
         showToast({ key: 'voiceInputEmpty' })
       }
-    } catch {
+    } catch (error) {
       if (operationRef.current === operation && !controller?.signal.aborted) {
-        showToast({ key: 'voiceInputFailed' })
+        const message = errorMessage(error)
+        showToast(
+          message.length > 0
+            ? { key: 'voiceInputFailedDetail', params: { message } }
+            : { key: 'voiceInputFailed' }
+        )
       }
     } finally {
       if (operationRef.current === operation) {
