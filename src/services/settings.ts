@@ -445,8 +445,7 @@ export const setSearch = (search: boolean) => {
   useSettings.setState({ search })
 }
 
-export const getWebSearchApiKey = (): string =>
-  useSettings.getState().webSearch.tavilyApiKey.trim()
+export const getWebSearchApiKey = (): string => useSettings.getState().webSearch.tavilyApiKey.trim()
 
 export const setWebSearchApiKey = (tavilyApiKey: string) => {
   const webSearch = { ...useSettings.getState().webSearch, tavilyApiKey }

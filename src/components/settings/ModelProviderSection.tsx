@@ -23,7 +23,7 @@ const PlusIcon = () => (
 )
 
 /**
- * 设置 → 数据管理 的模型提供商区域：
+ * 设置 → 模型设置 的模型提供商区域：
  * 空状态「暂未添加任何供应商」、已添加的提供商卡片、添加 / 编辑表单，以及下方的模型与推理等级菜单。
  */
 export const ModelProviderSection = () => {
@@ -72,60 +72,61 @@ export const ModelProviderSection = () => {
       {tab === 'api' ? (
         <>
           {providers.length === 0 ? (
-        <p className={styles.emptyHint}>{t('providersEmpty')}</p>
-      ) : (
-        <ul className={styles.rows}>
-          {providers.map((provider) => (
-            <li key={provider.id} className={styles.rowCard}>
-              <div className={styles.rowHead}>
-                <span className={styles.rowIdentity}>
-                  <span className={styles.rowName}>{providerName(provider)}</span>
-                  {provider.displayName?.trim() && provider.displayName.trim() !== provider.id ? (
-                    <span className={styles.rowRoute}>{provider.id}</span>
-                  ) : null}
-                  <span className={styles.rowTag}>{t('customTag')}</span>
-                </span>
-                <span className={styles.rowActions}>
-                  <button
-                    type="button"
-                    className={styles.ghostButton}
-                    onClick={() => {
-                      setAddOpen(false)
-                      setEditingId(provider.id)
-                    }}
-                  >
-                    {t('edit')}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.dangerButton}
-                    onClick={() => setDeleteTarget(provider.id)}
-                  >
-                    {t('remove')}
-                  </button>
-                </span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className={styles.addBlock}>
-        {addOpen ? <CustomProviderCard takenIds={takenIds} onClose={closeCard} /> : null}
-        {editing ? (
-          <CustomProviderCard
-            key={editing.id}
-            initial={editing}
-            takenIds={takenIds}
-            onClose={closeCard}
-          />
-        ) : null}
-        {!addOpen && editing === undefined ? (
-          <button type="button" className={styles.addButton} onClick={() => setAddOpen(true)}>
-            <PlusIcon />
-            {t('addProvider')}
-          </button>
-        ) : null}
-      </div>
+            <p className={styles.emptyHint}>{t('providersEmpty')}</p>
+          ) : (
+            <ul className={styles.rows}>
+              {providers.map((provider) => (
+                <li key={provider.id} className={styles.rowCard}>
+                  <div className={styles.rowHead}>
+                    <span className={styles.rowIdentity}>
+                      <span className={styles.rowName}>{providerName(provider)}</span>
+                      {provider.displayName?.trim() &&
+                      provider.displayName.trim() !== provider.id ? (
+                        <span className={styles.rowRoute}>{provider.id}</span>
+                      ) : null}
+                      <span className={styles.rowTag}>{t('customTag')}</span>
+                    </span>
+                    <span className={styles.rowActions}>
+                      <button
+                        type="button"
+                        className={styles.ghostButton}
+                        onClick={() => {
+                          setAddOpen(false)
+                          setEditingId(provider.id)
+                        }}
+                      >
+                        {t('edit')}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.dangerButton}
+                        onClick={() => setDeleteTarget(provider.id)}
+                      >
+                        {t('remove')}
+                      </button>
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className={styles.addBlock}>
+            {addOpen ? <CustomProviderCard takenIds={takenIds} onClose={closeCard} /> : null}
+            {editing ? (
+              <CustomProviderCard
+                key={editing.id}
+                initial={editing}
+                takenIds={takenIds}
+                onClose={closeCard}
+              />
+            ) : null}
+            {!addOpen && editing === undefined ? (
+              <button type="button" className={styles.addButton} onClick={() => setAddOpen(true)}>
+                <PlusIcon />
+                {t('addProvider')}
+              </button>
+            ) : null}
+          </div>
           <ModelSelect />
         </>
       ) : tab === 'search' ? (

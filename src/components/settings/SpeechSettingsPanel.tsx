@@ -49,8 +49,7 @@ export const SpeechSettingsPanel = ({ kind }: { kind: 'asr' | 'tts' }) => {
         label: `${provider.displayName?.trim() || provider.id} / ${model.name || model.id}`,
       }))
   )
-  const selectedCustom =
-    choice.kind === 'custom' ? `${choice.provider}\u0000${choice.model}` : ''
+  const selectedCustom = choice.kind === 'custom' ? `${choice.provider}\u0000${choice.model}` : ''
 
   useEffect(() => {
     let active = true
@@ -128,9 +127,7 @@ export const SpeechSettingsPanel = ({ kind }: { kind: 'asr' | 'tts' }) => {
   return (
     <div className={styles.section}>
       <div className={styles.sectionHeader}>
-        <h3 className={styles.title}>
-          {t(kind === 'asr' ? 'speechAsrTitle' : 'speechTtsTitle')}
-        </h3>
+        <h3 className={styles.title}>{t(kind === 'asr' ? 'speechAsrTitle' : 'speechTtsTitle')}</h3>
         <p className={styles.description}>{t('speechLocalHint')}</p>
       </div>
       <div className={styles.field}>

@@ -206,7 +206,8 @@ export const en = {
   webSearchTab: 'Web search',
   webSearchTitle: 'Web search',
   webSearchTavilyApiKey: 'Tavily API Key',
-  webSearchMissingApiKey: 'Configure your Tavily API Key in Settings → Model settings → Web search first',
+  webSearchMissingApiKey:
+    'Configure your Tavily API Key in Settings → Model settings → Web search first',
   addProviderHint:
     'Connect a relay, self-hosted service, or other OpenAI-compatible endpoint. Enter the API address, key, and models.',
   customRoute: 'Provider ID',

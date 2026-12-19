@@ -41,10 +41,7 @@ const REQUEST_HEADERS_TO_SKIP = new Set([
   'host',
   'x-chat-demo-proxy',
 ])
-const RESPONSE_HEADERS_TO_SKIP = new Set([
-  ...HOP_BY_HOP_HEADERS,
-  'content-encoding',
-])
+const RESPONSE_HEADERS_TO_SKIP = new Set([...HOP_BY_HOP_HEADERS, 'content-encoding'])
 
 const readRequestBody = (req: IncomingMessage): Promise<Uint8Array<ArrayBuffer>> =>
   new Promise((resolve, reject) => {

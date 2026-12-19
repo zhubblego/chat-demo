@@ -29,9 +29,7 @@ const parseTavilyResults = (value: unknown): WebSearchResultItem[] => {
     const title =
       typeof item.title === 'string' && item.title.trim().length > 0 ? item.title.trim() : url
     const content =
-      typeof item.content === 'string'
-        ? item.content.trim().slice(0, MAX_CONTENT_LENGTH)
-        : ''
+      typeof item.content === 'string' ? item.content.trim().slice(0, MAX_CONTENT_LENGTH) : ''
     items.push({ title, url, content })
     if (items.length >= MAX_RESULTS) {
       break
