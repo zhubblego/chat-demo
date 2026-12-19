@@ -4,9 +4,9 @@ services:
     container_name: chat-demo-update
     restart: unless-stopped
     ports:
-      - "8099:8099"
+      - '18099:8099'
     environment:
-      PORT: "8099"
+      PORT: '8099'
       DATA_DIR: /data
     volumes:
       - ../updates:/data:ro
