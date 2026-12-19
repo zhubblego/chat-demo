@@ -10,7 +10,9 @@
     "build": "rm -rf dist && NODE_ENV=production rspack build -c rspack.config.ts",
     "type": "tsc -p tsconfig.json",
     "lint": "oxlint src rspack.config.ts",
-    "format": "oxfmt --write ."
+    "format": "oxfmt --write .",
+    "android:sync": "node scripts/sync-android-assets.mjs",
+    "android:build": "pnpm build && pnpm android:sync && node scripts/android-gradle.mjs assembleDebug"
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",

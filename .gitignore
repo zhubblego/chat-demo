@@ -1,6 +1,9 @@
 node_modules/
 dist/
 build/
+.gradle/
+android/local.properties
+android/app/src/main/assets/www/
 .pnpm-store/
 .cache/
 *.log
