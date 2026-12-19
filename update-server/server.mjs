@@ -18,6 +18,7 @@ const sendJson = (res, status, value, headOnly = false) => {
 }
 
 const server = http.createServer((req, res) => {
+  process.stdout.write(`${new Date().toISOString()} ${req.method ?? ''} ${req.url ?? ''}\n`)
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
