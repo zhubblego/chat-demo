@@ -409,7 +409,7 @@ const UpdateSetting = () => {
               sha256: payload.sha256 ?? '',
               notes: payload.notes ?? '',
             })
-            setStatus(null)
+            setStatus({ key: 'updateAvailable', params: { version: versionName } })
           } else {
             setUpdate(null)
             setStatus({ key: 'updateLatest' })
@@ -531,7 +531,10 @@ const UpdateSetting = () => {
       />
       <SettingCell
         label={t('checkUpdate')}
-        description={t('currentVersion', { version: currentVersion })}
+        description={t('currentVersion', {
+          version: currentVersion,
+          code: String(bridge.getVersionCode()),
+        })}
         status={status}
         action={
           <Button
@@ -547,7 +550,7 @@ const UpdateSetting = () => {
       />
       {update ? (
         <SettingCell
-          label={t('updateAvailable', { version: update.versionName })}
+          label={t('updateReleaseNotes')}
           description={update.notes || undefined}
           status={
             downloadStatus ??
