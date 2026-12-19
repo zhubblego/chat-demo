@@ -30,6 +30,8 @@ export type ApiErrorKind =
   | 'interrupted'
   /** 响应不符合协议（如非 SSE 响应） */
   | 'protocol'
+  /** 联网搜索失败 */
+  | 'search'
 
 export class ApiError extends Error {
   readonly localMessage?: TranslationMessage

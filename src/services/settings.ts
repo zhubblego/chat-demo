@@ -51,11 +51,15 @@ export type SpeechChoice =
 
 export type SpeechSettings = { asr: SpeechChoice; tts: SpeechChoice }
 
-/** 本机设置，存 localStorage：模型提供商、当前模型、语音模型、HTTP 代理、语言、主题、位置、朗读音色、智能搜索开关、侧边栏收起状态 */
+/** 联网搜索设置；当前只支持 Tavily */
+export type WebSearchSettings = { tavilyApiKey: string }
+
+/** 本机设置，存 localStorage：模型提供商、当前模型、语音模型、联网搜索、HTTP 代理、语言、主题、位置、朗读音色、智能搜索开关、侧边栏收起状态 */
 type Settings = {
   providers: Provider[]
   activeModel: ActiveModel | null
   speech: SpeechSettings
+  webSearch: WebSearchSettings
   /** 应用的 HTTP 代理，空字符串表示直连 */
   httpProxy: string
   locale: Locale
@@ -71,6 +75,7 @@ const KEYS = {
   providers: 'chat-demo:providers',
   activeModel: 'chat-demo:active-model',
   speech: 'chat-demo:speech',
+  webSearch: 'chat-demo:web-search',
   httpProxy: 'chat-demo:http-proxy',
   locale: 'chat-demo:locale',
   location: 'chat-demo:location',
@@ -203,9 +208,7 @@ const isSpeechChoice = (value: unknown): value is SpeechChoice => {
     return value.tier === 'light' || value.tier === 'medium' || value.tier === 'heavy'
   }
   return (
-    value.kind === 'custom' &&
-    typeof value.provider === 'string' &&
-    typeof value.model === 'string'
+    value.kind === 'custom' && typeof value.provider === 'string' && typeof value.model === 'string'
   )
 }
 
@@ -224,10 +227,23 @@ const initialSpeech = (): SpeechSettings => {
   return { asr: { kind: 'auto' }, tts: { kind: 'auto' } }
 }
 
+const initialWebSearch = (): WebSearchSettings => {
+  try {
+    const raw: unknown = JSON.parse(read(KEYS.webSearch) ?? 'null')
+    if (isRecord(raw) && typeof raw.tavilyApiKey === 'string') {
+      return { tavilyApiKey: raw.tavilyApiKey }
+    }
+  } catch {
+    // 无效存储回退到空配置
+  }
+  return { tavilyApiKey: '' }
+}
+
 export const useSettings = create<Settings>(() => ({
   providers: initialProviders(),
   activeModel: initialActive(),
   speech: initialSpeech(),
+  webSearch: initialWebSearch(),
   httpProxy: read(KEYS.httpProxy) ?? '',
   locale: initialLocale(),
   location: initialLocation(),
@@ -321,17 +337,14 @@ export const setSpeechChoice = (kind: 'asr' | 'tts', choice: SpeechChoice) => {
 }
 
 /** 语音请求的接口地址：指定了自定义模型时跟随该模型所属提供商，否则跟随当前提供商 */
-export const getSpeechTarget = (
-  choice: SpeechChoice
-): { baseURL: string; apiKey: string } | null =>
+export const getSpeechTarget = (choice: SpeechChoice): { baseURL: string; apiKey: string } | null =>
   choice.kind === 'custom' ? getTargetForProvider(choice.provider) : getActiveTarget()
 
 /** 语音请求的远程模型：指定了自定义模型用指定值，自动模式继续按模型名匹配 */
 export const getSpeechRemoteModel = (
   kind: 'asr' | 'tts',
   choice: SpeechChoice
-): string | undefined =>
-  choice.kind === 'custom' ? choice.model : getProviderSpeechModel(kind)
+): string | undefined => (choice.kind === 'custom' ? choice.model : getProviderSpeechModel(kind))
 
 /** 把提供商配置写入 localStorage；保留已有提供商的未知字段，不在这里做字段裁剪 */
 export const addProvider = (provider: Provider) => {
@@ -430,6 +443,15 @@ export const setThinking = (thinking: boolean) => {
 export const setSearch = (search: boolean) => {
   write(KEYS.search, String(search))
   useSettings.setState({ search })
+}
+
+export const getWebSearchApiKey = (): string =>
+  useSettings.getState().webSearch.tavilyApiKey.trim()
+
+export const setWebSearchApiKey = (tavilyApiKey: string) => {
+  const webSearch = { ...useSettings.getState().webSearch, tavilyApiKey }
+  write(KEYS.webSearch, JSON.stringify(webSearch))
+  useSettings.setState({ webSearch })
 }
 
 export const setSiderCollapsed = (siderCollapsed: boolean) => {

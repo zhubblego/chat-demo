@@ -202,6 +202,10 @@ export const en = {
   speechDownloadFailed: 'Download failed: {message}',
   speechUninstallFailed: 'Uninstall failed: {message}',
   speechNoCustomModels: 'Add a custom model provider first',
+  webSearchTab: 'Web search',
+  webSearchTitle: 'Web search',
+  webSearchTavilyApiKey: 'Tavily API Key',
+  webSearchMissingApiKey: 'Configure your Tavily API Key in Settings → Data → Web search first',
   addProviderHint:
     'Connect a relay, self-hosted service, or other OpenAI-compatible endpoint. Enter the API address, key, and models.',
   customRoute: 'Provider ID',

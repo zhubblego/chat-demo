@@ -6,9 +6,10 @@ import { Modal } from '../base/Modal.js'
 import { CustomProviderCard } from './CustomProviderCard.js'
 import { ModelSelect } from './ModelSelect.js'
 import { SpeechSettingsPanel } from './SpeechSettingsPanel.js'
+import { WebSearchSettingsPanel } from './WebSearchSettingsPanel.js'
 import styles from './ModelsSettings.module.css'
 
-type ProviderTab = 'api' | 'asr' | 'tts'
+type ProviderTab = 'api' | 'asr' | 'tts' | 'search'
 
 const PlusIcon = () => (
   <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
@@ -53,6 +54,7 @@ export const ModelProviderSection = () => {
             ['api', 'customModelApi'],
             ['asr', 'speechAsrTab'],
             ['tts', 'speechTtsTab'],
+            ['search', 'webSearchTab'],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -126,6 +128,8 @@ export const ModelProviderSection = () => {
       </div>
           <ModelSelect />
         </>
+      ) : tab === 'search' ? (
+        <WebSearchSettingsPanel />
       ) : (
         <SpeechSettingsPanel kind={tab} />
       )}

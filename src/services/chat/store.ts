@@ -12,7 +12,8 @@ import {
   uploadAttachment,
   useUploads,
 } from '../attachments.js'
-import { getActiveModelConfig, getProvider, useSettings } from '../settings.js'
+import { getActiveModelConfig, getProvider, getWebSearchApiKey, useSettings } from '../settings.js'
+import { formatWebSearchContext, searchTavily } from '../webSearch.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
 import {
@@ -1088,6 +1089,32 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
       })
       return
     }
+    let searchContext: string | undefined
+    if (initial.search && request.question.content.trim().length > 0) {
+      const query = request.question.content.trim()
+      if (getWebSearchApiKey().length === 0) {
+        reply = settleReply(reply, 'error', Date.now(), {
+          kind: 'search',
+          message: '',
+          localMessage: { key: 'webSearchMissingApiKey' },
+        })
+        return
+      }
+      try {
+        const results = await searchTavily(query, controller.signal)
+        searchContext = formatWebSearchContext(query, results)
+      } catch (error) {
+        if (controller.signal.aborted) {
+          reply = settleReply(reply, 'stopped', Date.now())
+          return
+        }
+        reply = settleReply(reply, 'error', Date.now(), {
+          kind: 'search',
+          message: error instanceof Error ? error.message : String(error),
+        })
+        return
+      }
+    }
     for (let attempt = 0; ; attempt += 1) {
       /** 附件补齐前出错属于上传失败，请求还没有发出 */
       let preparing = true
@@ -1118,7 +1145,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           target,
           {
             model: modelId,
-            system: SYSTEM_PROMPT,
+            system: searchContext ? `${SYSTEM_PROMPT}\n\n${searchContext}` : SYSTEM_PROMPT,
             messages,
             thinking: { type: initial.thinking ? 'enabled' : 'disabled' },
             safety_check: SAFETY_CHECK,
