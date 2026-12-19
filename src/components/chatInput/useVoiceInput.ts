@@ -3,11 +3,7 @@ import type { TranslationMessage } from '../../i18n/index.js'
 import { transcribe } from '../../services/api/speech.js'
 import { transcribeLocal } from '../../services/localModels.js'
 import { startRecording, type Recording } from '../../services/speech/recorder.js'
-import {
-  getSpeechChoice,
-  getSpeechRemoteModel,
-  getSpeechTarget,
-} from '../../services/settings.js'
+import { getSpeechChoice, getSpeechRemoteModel, getSpeechTarget } from '../../services/settings.js'
 import { showToast } from '../base/toastState.js'
 
 export type VoiceInputStatus = 'idle' | 'recording' | 'transcribing'
