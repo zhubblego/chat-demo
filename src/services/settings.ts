@@ -293,17 +293,22 @@ export const getTargetForProvider = (
   return provider ? { baseURL: provider.baseURL, apiKey: provider.apiKey ?? '' } : null
 }
 
+const SPEECH_MODEL_PATTERNS = {
+  asr: /(^|[-_/])(asr|stt)([-_/]|$)|whisper|transcri/i,
+  tts: /(^|[-_/])tts([-_/]|$)|speech/i,
+} as const
+
+/** 判断自定义模型 ID 是否对应语音识别或语音合成模型 */
+export const isSpeechModel = (kind: 'asr' | 'tts', modelId: string): boolean =>
+  SPEECH_MODEL_PATTERNS[kind].test(modelId)
+
 /** 从当前提供商的模型列表里找语音模型：识别（asr/whisper/transcribe）或合成（tts/speech） */
 export const getProviderSpeechModel = (kind: 'asr' | 'tts'): string | undefined => {
   const provider = getActiveProvider()
   if (!provider) {
     return undefined
   }
-  const pattern =
-    kind === 'asr'
-      ? /(^|[-_/])(asr|stt)([-_/]|$)|whisper|transcri/i
-      : /(^|[-_/])tts([-_/]|$)|speech/i
-  return provider.models.find((model) => pattern.test(model.id))?.id
+  return provider.models.find((model) => isSpeechModel(kind, model.id))?.id
 }
 
 export const getSpeechChoice = (kind: 'asr' | 'tts'): SpeechChoice =>

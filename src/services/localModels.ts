@@ -380,6 +380,7 @@ class CachedPiperVoiceProvider {
 }
 
 let piperEngine: import('piper-tts-web').PiperWebEngine | null = null
+let piperVoiceProvider: CachedPiperVoiceProvider | null = null
 
 const getPiperEngine = async (): Promise<import('piper-tts-web').PiperWebEngine> => {
   if (piperEngine) {
@@ -393,10 +394,11 @@ const getPiperEngine = async (): Promise<import('piper-tts-web').PiperWebEngine>
   const phonemizeRuntime = new PhonemizeWebRuntime({
     basePath: new URL('piper/', document.baseURI).href,
   })
+  piperVoiceProvider = new CachedPiperVoiceProvider()
   piperEngine = new PiperWebEngine({
     onnxRuntime,
     phonemizeRuntime,
-    voiceProvider: new CachedPiperVoiceProvider(),
+    voiceProvider: piperVoiceProvider,
   })
   return piperEngine
 }
@@ -540,6 +542,69 @@ export const isLocalModelDownloaded = async (
   } catch {
     return false
   }
+}
+
+/** 删除已下载到浏览器缓存的本地模型，并释放对应推理实例 */
+export const deleteLocalModel = async (
+  kind: 'asr' | 'tts',
+  tier: LocalModelTier
+): Promise<void> => {
+  if (kind === 'asr') {
+    asrPipeline[tier] = undefined
+    if (typeof caches === 'undefined') {
+      return
+    }
+    const model = LOCAL_ASR_MODELS[tier]
+    const cache = await caches.open(TRANSFORMERS_CACHE)
+    const prefix = `${HF_ROOT}${model.repo}/resolve/`
+    const keys = await cache.keys()
+    await Promise.all(
+      keys
+        .filter((request) => request.url.startsWith(prefix))
+        .map((request) => cache.delete(request))
+    )
+    return
+  }
+  ttsPipeline[tier] = undefined
+  const model = LOCAL_TTS_MODELS[tier]
+  if (model.engine === 'piper') {
+    piperVoiceProvider?.destroy()
+    piperVoiceProvider = null
+    piperEngine = null
+    if (typeof caches === 'undefined') {
+      return
+    }
+    const urls = piperVoiceUrls(model)
+    const cache = await caches.open(PIPER_CACHE)
+    await Promise.all([cache.delete(urls.config), cache.delete(urls.model)])
+    return
+  }
+  if (typeof caches === 'undefined') {
+    return
+  }
+  const prefix = `${HF_ROOT}${model.repo}/resolve/`
+  const modelFileSuffix = `/onnx/${model.dtype === 'q8' ? 'model_quantized.onnx' : 'model.onnx'}`
+  const cache = await caches.open(TRANSFORMERS_CACHE)
+  const keys = (await cache.keys()).filter((request) => request.url.startsWith(prefix))
+  let keepSharedFiles = false
+  for (const otherTier of Object.keys(LOCAL_TTS_MODELS) as LocalModelTier[]) {
+    if (otherTier === tier) {
+      continue
+    }
+    const other = LOCAL_TTS_MODELS[otherTier]
+    if (
+      other.engine === 'vits' &&
+      other.repo === model.repo &&
+      (await isLocalModelDownloaded('tts', otherTier))
+    ) {
+      keepSharedFiles = true
+      break
+    }
+  }
+  const targets = keepSharedFiles
+    ? keys.filter((request) => request.url.endsWith(modelFileSuffix))
+    : keys
+  await Promise.all(targets.map((request) => cache.delete(request)))
 }
 
 /** 下载并初始化一个本地模型（下载结果保存在浏览器 Cache API） */

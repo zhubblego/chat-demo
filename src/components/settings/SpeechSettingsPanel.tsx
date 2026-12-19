@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
 import {
+  isSpeechModel,
   setSpeechChoice,
   useSettings,
   type LocalModelTier,
@@ -8,6 +9,7 @@ import {
 import {
   LOCAL_ASR_MODELS,
   LOCAL_TTS_MODELS,
+  deleteLocalModel,
   downloadLocalModel,
   isLocalModelDownloaded,
 } from '../../services/localModels.js'
@@ -23,7 +25,7 @@ const TIER_KEYS: Record<LocalModelTier, TranslationKey> = {
 
 type DownloadState =
   | { status: 'downloading'; percent?: number }
-  | { status: 'error'; message: string }
+  | { status: 'error'; action: 'download' | 'uninstall'; message: string }
   | null
 
 /**
@@ -37,12 +39,15 @@ export const SpeechSettingsPanel = ({ kind }: { kind: 'asr' | 'tts' }) => {
   const choice = useSettings((state) => state.speech[kind])
   const [downloaded, setDownloaded] = useState<Partial<Record<LocalModelTier, boolean>>>({})
   const [downloads, setDownloads] = useState<Partial<Record<LocalModelTier, DownloadState>>>({})
+  const [uninstalling, setUninstalling] = useState<Partial<Record<LocalModelTier, boolean>>>({})
   const catalog = kind === 'asr' ? LOCAL_ASR_MODELS : LOCAL_TTS_MODELS
   const customOptions = providers.flatMap((provider) =>
-    provider.models.map((model) => ({
-      value: `${provider.id}\u0000${model.id}`,
-      label: `${provider.displayName?.trim() || provider.id} / ${model.name || model.id}`,
-    }))
+    provider.models
+      .filter((model) => isSpeechModel(kind, model.id))
+      .map((model) => ({
+        value: `${provider.id}\u0000${model.id}`,
+        label: `${provider.displayName?.trim() || provider.id} / ${model.name || model.id}`,
+      }))
   )
   const selectedCustom =
     choice.kind === 'custom' ? `${choice.provider}\u0000${choice.model}` : ''
@@ -89,9 +94,34 @@ export const SpeechSettingsPanel = ({ kind }: { kind: 'asr' | 'tts' }) => {
         ...previous,
         [tier]: {
           status: 'error',
+          action: 'download',
           message: error instanceof Error ? error.message : String(error),
         },
       }))
+    }
+  }
+
+  const uninstall = async (tier: LocalModelTier) => {
+    setUninstalling((previous) => ({ ...previous, [tier]: true }))
+    setDownloads((previous) => ({ ...previous, [tier]: null }))
+    try {
+      await deleteLocalModel(kind, tier)
+      setDownloaded((previous) => ({ ...previous, [tier]: false }))
+      const currentChoice = useSettings.getState().speech[kind]
+      if (currentChoice.kind === 'local' && currentChoice.tier === tier) {
+        setSpeechChoice(kind, { kind: 'auto' })
+      }
+    } catch (error) {
+      setDownloads((previous) => ({
+        ...previous,
+        [tier]: {
+          status: 'error',
+          action: 'uninstall',
+          message: error instanceof Error ? error.message : String(error),
+        },
+      }))
+    } finally {
+      setUninstalling((previous) => ({ ...previous, [tier]: false }))
     }
   }
 
@@ -132,7 +162,6 @@ export const SpeechSettingsPanel = ({ kind }: { kind: 'asr' | 'tts' }) => {
         <div className={styles.modelList}>
           {TIERS.map((tier) => {
             const model = catalog[tier]
-            const selected = choice.kind === 'local' && choice.tier === tier
             const ready = downloaded[tier] === true
             const downloadState = downloads[tier] ?? null
             const busy = downloadState?.status === 'downloading'
@@ -152,19 +181,14 @@ export const SpeechSettingsPanel = ({ kind }: { kind: 'asr' | 'tts' }) => {
                           : t('speechDownloading', { percent: String(downloadState.percent) })}
                       </span>
                     ) : ready ? (
-                      selected ? (
-                        <button type="button" className={styles.ghostButton} disabled>
-                          {t('speechInUse')}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className={styles.secondaryButton}
-                          onClick={() => setSpeechChoice(kind, { kind: 'local', tier })}
-                        >
-                          {t('speechUse')}
-                        </button>
-                      )
+                      <button
+                        type="button"
+                        className={styles.dangerButton}
+                        disabled={uninstalling[tier] === true}
+                        onClick={() => void uninstall(tier)}
+                      >
+                        {t('speechUninstall')}
+                      </button>
                     ) : (
                       <button
                         type="button"
@@ -184,7 +208,12 @@ export const SpeechSettingsPanel = ({ kind }: { kind: 'asr' | 'tts' }) => {
                 ) : null}
                 {downloadState?.status === 'error' ? (
                   <p className={styles.error}>
-                    {t('speechDownloadFailed', { message: downloadState.message })}
+                    {t(
+                      downloadState.action === 'uninstall'
+                        ? 'speechUninstallFailed'
+                        : 'speechDownloadFailed',
+                      { message: downloadState.message }
+                    )}
                   </p>
                 ) : null}
               </div>
