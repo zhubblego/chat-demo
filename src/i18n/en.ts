@@ -104,7 +104,6 @@ export const en = {
   currentVersion: 'Current version v{version} ({code})',
   updateAvailable: 'New version v{version} available',
   updateLatest: 'You are on the latest version',
-  updateReleaseNotes: 'Release notes',
   updateDownload: 'Download and install',
   updateDownloading: 'Downloading {percent}%',
   updateInstalling: 'Opening installer…',

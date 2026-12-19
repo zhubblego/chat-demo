@@ -99,7 +99,6 @@ export const zh = {
   currentVersion: '当前版本 v{version} ({code})',
   updateAvailable: '发现新版本 v{version}',
   updateLatest: '已是最新版本',
-  updateReleaseNotes: '更新内容',
   updateDownload: '下载升级',
   updateDownloading: '下载中 {percent}%',
   updateInstalling: '正在打开安装程序…',

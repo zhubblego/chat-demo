@@ -511,6 +511,20 @@ const UpdateSetting = () => {
     }
   }
 
+  const currentVersionText = t('currentVersion', {
+    version: currentVersion,
+    code: String(bridge.getVersionCode()),
+  })
+  const description =
+    update?.notes && update.notes.length > 0
+      ? `${currentVersionText} · ${update.notes}`
+      : currentVersionText
+  const rowStatus: Status =
+    downloadStatus ??
+    (progress !== null
+      ? { key: 'updateDownloading', params: { percent: String(progress) } }
+      : status)
+
   return (
     <>
       <SettingCell
@@ -531,46 +545,24 @@ const UpdateSetting = () => {
       />
       <SettingCell
         label={t('checkUpdate')}
-        description={t('currentVersion', {
-          version: currentVersion,
-          code: String(bridge.getVersionCode()),
-        })}
-        status={status}
+        description={description}
+        status={rowStatus}
         action={
           <Button
             variant="outlined"
             size="m"
             className={styles.cellButton}
-            disabled={checkBusy}
-            onClick={check}
+            disabled={update ? downloadBusy : checkBusy}
+            onClick={update ? startDownload : check}
           >
-            {checkBusy ? t('checkingUpdate') : t('checkUpdate')}
+            {update
+              ? t('updateDownload')
+              : checkBusy
+                ? t('checkingUpdate')
+                : t('checkUpdate')}
           </Button>
         }
       />
-      {update ? (
-        <SettingCell
-          label={t('updateReleaseNotes')}
-          description={update.notes || undefined}
-          status={
-            downloadStatus ??
-            (progress !== null
-              ? { key: 'updateDownloading', params: { percent: String(progress) } }
-              : null)
-          }
-          action={
-            <Button
-              variant="outlined"
-              size="m"
-              className={styles.cellButton}
-              disabled={downloadBusy}
-              onClick={startDownload}
-            >
-              {t('updateDownload')}
-            </Button>
-          }
-        />
-      ) : null}
     </>
   )
 }
