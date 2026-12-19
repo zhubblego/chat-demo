@@ -6,6 +6,7 @@ import {
   IconDownloadOutline16,
   IconFollowsystemOutline16,
   IconLightOutline16,
+  IconLinkOutline16,
   IconLoadingOutline16,
   IconSettingsOutline16,
   IconUploadOutline14,
@@ -38,7 +39,7 @@ import { closeSettings, useSettingsDialog, type SettingsSection } from './settin
 import styles from './Settings.module.css'
 
 /**
- * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置）与「数据管理」（模型提供商与模型选择、导入、导出、删除）。
+ * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置、HTTP 代理）、「数据管理」（导入、导出、删除）与「模型设置」（自定义模型 API、ASR、TTS、联网搜索）。
  * 桌面端为居中弹窗、左侧导航；移动端为底部弹层、导航横排在内容上方
  */
 export const SettingsDialog = () => {
@@ -54,6 +55,7 @@ const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode
     icon: <IconSettingsOutline16 />,
   },
   { value: 'data', label: 'settingDialogAsideDataOptionLabel', icon: <IconDataOutline16 /> },
+  { value: 'models', label: 'settingDialogAsideModelsOptionLabel', icon: <IconLinkOutline16 /> },
 ]
 
 const SettingsContent = ({
@@ -105,9 +107,10 @@ const SettingsContent = ({
               <LocationSetting />
               <HttpProxySetting />
             </>
+          ) : section === 'models' ? (
+            <ModelProviderSection />
           ) : (
             <>
-              <ModelProviderSection />
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />
               <ExportHistory disabled={historyBusy} />
               <SettingCell
