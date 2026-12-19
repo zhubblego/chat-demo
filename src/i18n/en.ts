@@ -98,9 +98,6 @@ export const en = {
   settingsLocationCity: 'Select city',
   settingsLocationRegion: 'Select country or region',
   settingsHttpProxy: 'HTTP proxy',
-  settingsHttpProxyDescription:
-    'Used for downloading local speech models, e.g. http://127.0.0.1:10808; leave blank to connect directly',
-  settingsHttpProxyPlaceholder: 'http://127.0.0.1:10808',
   settingDialogAsideGeneralOptionLabel: 'General',
   settingDialogAsideDataOptionLabel: 'Data',
   avatarMenuSettingsDialogThemeItemLabel: 'Theme',

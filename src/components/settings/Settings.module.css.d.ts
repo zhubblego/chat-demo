@@ -39,4 +39,3 @@ declare const styles: {
   readonly "proxyInput": string;
 };
 export = styles;
-

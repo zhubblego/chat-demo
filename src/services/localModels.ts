@@ -1,4 +1,4 @@
-import { getHttpProxy, type LocalModelTier } from './settings.js'
+import type { LocalModelTier } from './settings.js'
 import { throwIfAborted } from '../utils/abort.js'
 
 /**
@@ -116,55 +116,6 @@ const TRANSFORMERS_CACHE = 'transformers-cache'
 const PIPER_CACHE = 'chat-demo-piper-voices'
 const PIPER_BASE = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/'
 const HF_ROOT = 'https://huggingface.co/'
-const MODEL_PROXY_PATH = '/__chat_demo_proxy'
-const MODEL_DOWNLOAD_HOSTS = ['huggingface.co', 'hf-mirror.com', 'hf.co']
-
-const isModelDownloadUrl = (url: string): boolean => {
-  try {
-    const parsed = new URL(url)
-    if (parsed.protocol !== 'https:') {
-      return false
-    }
-    const host = parsed.hostname.toLowerCase()
-    return MODEL_DOWNLOAD_HOSTS.some(
-      (allowed) => host === allowed || host.endsWith(`.${allowed}`)
-    )
-  } catch {
-    return false
-  }
-}
-
-let modelProxyFetchInstalled = false
-
-/** 配置了 HTTP 代理时，把 HuggingFace 模型下载转发给开发服务器的代理接口 */
-export const installModelProxyFetch = () => {
-  if (modelProxyFetchInstalled || typeof window === 'undefined') {
-    return
-  }
-  modelProxyFetchInstalled = true
-  const originalFetch = window.fetch.bind(window)
-  // SAFETY: 替换函数的参数和返回值与 window.fetch 一致，只在命中模型下载域名时改走代理
-  window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const url =
-      typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-    const proxy = getHttpProxy()
-    if (proxy.length > 0 && isModelDownloadUrl(url)) {
-      const headers = new Headers(
-        init?.headers ?? (input instanceof Request ? input.headers : undefined)
-      )
-      headers.set('x-chat-demo-proxy', encodeURIComponent(proxy))
-      const requestInit: RequestInit = {
-        ...init,
-        headers,
-        ...(init?.signal === undefined && input instanceof Request
-          ? { signal: input.signal }
-          : {}),
-      }
-      return originalFetch(`${MODEL_PROXY_PATH}?url=${encodeURIComponent(url)}`, requestInit)
-    }
-    return originalFetch(input, init)
-  }) as typeof fetch
-}
 
 type TransformersProgressEvent = {
   status?: string
@@ -667,5 +618,3 @@ export const synthesizeLocal = async (
   }
   return bytesToStream(floatToPcm16(audio))
 }
-
-installModelProxyFetch()

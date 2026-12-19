@@ -323,14 +323,12 @@ const HttpProxySetting = () => {
   return (
     <SettingCell
       label={t('settingsHttpProxy')}
-      description={t('settingsHttpProxyDescription')}
       status={null}
       action={
         <input
           className={styles.proxyInput}
           type="text"
           value={httpProxy}
-          placeholder={t('settingsHttpProxyPlaceholder')}
           aria-label={t('settingsHttpProxy')}
           spellCheck={false}
           autoComplete="off"

@@ -93,9 +93,6 @@ export const zh = {
   settingsLocationCity: '请选择市',
   settingsLocationRegion: '请选择国家或地区',
   settingsHttpProxy: 'HTTP 代理',
-  settingsHttpProxyDescription:
-    '下载本地语音模型时使用，例如 http://127.0.0.1:10808；留空则直连',
-  settingsHttpProxyPlaceholder: 'http://127.0.0.1:10808',
   settingDialogAsideGeneralOptionLabel: '通用设置',
   settingDialogAsideDataOptionLabel: '数据管理',
   avatarMenuSettingsDialogThemeItemLabel: '主题',

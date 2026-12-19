@@ -22,32 +22,52 @@ const cssLoader = {
   options: { targets },
 }
 
-const MODEL_PROXY_PATH = '/__chat_demo_proxy'
-const ALLOWED_MODEL_HOSTS = ['huggingface.co', 'hf-mirror.com', 'hf.co']
+const PROXY_PATH = '/__chat_demo_proxy'
+const HOP_BY_HOP_HEADERS = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'proxy-connection',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+])
+const REQUEST_HEADERS_TO_SKIP = new Set([
+  ...HOP_BY_HOP_HEADERS,
+  'accept-encoding',
+  'content-length',
+  'host',
+  'x-chat-demo-proxy',
+])
+const RESPONSE_HEADERS_TO_SKIP = new Set([
+  ...HOP_BY_HOP_HEADERS,
+  'content-encoding',
+])
 
-const isAllowedModelUrl = (raw: string): boolean => {
-  try {
-    const url = new URL(raw)
-    if (url.protocol !== 'https:') {
-      return false
-    }
-    const host = url.hostname.toLowerCase()
-    return ALLOWED_MODEL_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`))
-  } catch {
-    return false
-  }
-}
+const readRequestBody = (req: IncomingMessage): Promise<Uint8Array<ArrayBuffer>> =>
+  new Promise((resolve, reject) => {
+    const chunks: Uint8Array<ArrayBuffer>[] = []
+    req.on('data', (chunk: Buffer | string) => {
+      chunks.push(
+        typeof chunk === 'string' ? new TextEncoder().encode(chunk) : new Uint8Array(chunk)
+      )
+    })
+    req.on('end', () => {
+      const body = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.byteLength, 0))
+      let offset = 0
+      for (const chunk of chunks) {
+        body.set(chunk, offset)
+        offset += chunk.byteLength
+      }
+      resolve(body)
+    })
+    req.on('error', reject)
+  })
 
-/** 开发服务器端代理：浏览器无法直接设置 HTTP 代理，页面通过本接口用配置的代理转发模型下载 */
-const handleModelProxy = async (
-  req: IncomingMessage,
-  res: ServerResponse
-): Promise<void> => {
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.statusCode = 405
-    res.end('Method Not Allowed')
-    return
-  }
+/** 开发服务器端代理：浏览器无法直接设置 HTTP 代理，应用请求经本接口转发到目标地址 */
+const handleProxyRequest = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
   let requestUrl: URL
   try {
     requestUrl = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
@@ -56,10 +76,17 @@ const handleModelProxy = async (
     res.end('Bad Request')
     return
   }
-  const target = requestUrl.searchParams.get('url') ?? ''
-  if (!isAllowedModelUrl(target)) {
-    res.statusCode = 403
-    res.end('Forbidden target')
+  const rawTarget = requestUrl.searchParams.get('url') ?? ''
+  let target: string
+  try {
+    const parsedTarget = new URL(rawTarget)
+    if (parsedTarget.protocol !== 'http:' && parsedTarget.protocol !== 'https:') {
+      throw new Error('unsupported target protocol')
+    }
+    target = parsedTarget.href
+  } catch {
+    res.statusCode = 400
+    res.end('Invalid target')
     return
   }
   const rawProxy = req.headers['x-chat-demo-proxy']
@@ -81,6 +108,28 @@ const handleModelProxy = async (
     res.end('Invalid proxy')
     return
   }
+  const method = req.method ?? 'GET'
+  let body: Uint8Array<ArrayBuffer> | undefined
+  if (method !== 'GET' && method !== 'HEAD') {
+    try {
+      body = await readRequestBody(req)
+    } catch {
+      res.statusCode = 400
+      res.end('Bad Request')
+      return
+    }
+  }
+  const headers: Record<string, string> = {}
+  for (const [name, value] of Object.entries(req.headers)) {
+    if (value === undefined) {
+      continue
+    }
+    const lower = name.toLowerCase()
+    if (REQUEST_HEADERS_TO_SKIP.has(lower)) {
+      continue
+    }
+    headers[lower] = Array.isArray(value) ? value.join(', ') : value
+  }
   const controller = new AbortController()
   res.on('close', () => {
     if (!res.writableEnded) {
@@ -91,31 +140,34 @@ const handleModelProxy = async (
   try {
     dispatcher = new ProxyAgent(proxyUrl)
     const upstream = await undiciFetch(target, {
-      method: req.method,
+      method,
+      headers,
+      body,
       dispatcher,
       redirect: 'follow',
       signal: controller.signal,
     })
     res.statusCode = upstream.status
     const compressed = upstream.headers.get('content-encoding') !== null
-    for (const name of [
-      'content-type',
-      'content-length',
-      'content-range',
-      'accept-ranges',
-      'etag',
-      'last-modified',
-    ]) {
-      if (name === 'content-length' && compressed) {
+    res.setHeader('Cache-Control', 'no-store')
+    for (const [name, value] of upstream.headers.entries()) {
+      const lower = name.toLowerCase()
+      if (RESPONSE_HEADERS_TO_SKIP.has(lower)) {
         continue
       }
-      const value = upstream.headers.get(name)
-      if (value) {
-        res.setHeader(name, value)
+      if (lower === 'content-length' && compressed) {
+        continue
       }
+      res.setHeader(name, value)
     }
-    res.setHeader('Cache-Control', 'no-store')
-    if (req.method === 'HEAD' || !upstream.body) {
+    const contentType = upstream.headers.get('content-type') ?? ''
+    const isEventStream = contentType.includes('text/event-stream')
+    if (isEventStream) {
+      res.setHeader('Cache-Control', 'no-cache, no-transform')
+      res.setHeader('X-Accel-Buffering', 'no')
+    }
+    res.flushHeaders()
+    if (method === 'HEAD' || !upstream.body) {
       res.end()
       return
     }
@@ -229,17 +281,17 @@ export const createConfig = ({
     ...devServer,
     setupMiddlewares: (middlewares, server) => {
       // SAFETY: rspack dev server 的 app 实际是 Connect 实例，类型只暴露基础 Server；这里只用 use 注册中间件
-      const app = server.app as unknown as {
-        use: (
-          fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void
-        ) => void
-      } | undefined
+      const app = server.app as unknown as
+        | {
+            use: (fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void) => void
+          }
+        | undefined
       app?.use((req, res, next) => {
-        if (!(req.url ?? '').startsWith(MODEL_PROXY_PATH)) {
+        if (!(req.url ?? '').startsWith(PROXY_PATH)) {
           next()
           return
         }
-        void handleModelProxy(req, res)
+        void handleProxyRequest(req, res)
       })
       return middlewares
     },

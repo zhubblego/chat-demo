@@ -56,7 +56,7 @@ type Settings = {
   providers: Provider[]
   activeModel: ActiveModel | null
   speech: SpeechSettings
-  /** 下载本地语音模型时使用的 HTTP 代理，空字符串表示直连 */
+  /** 应用的 HTTP 代理，空字符串表示直连 */
   httpProxy: string
   locale: Locale
   themePreference: ThemePreference
