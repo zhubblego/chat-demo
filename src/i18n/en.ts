@@ -434,5 +434,6 @@ export const en = {
   logsClear: 'Clear logs',
   logsCleared: 'Logs cleared',
   logsUnsupported: 'Log viewing and upload are only available in the Android app.',
-  logsPrivacy: 'Logs stay in the app private directory; after upload, view the list and contents at /api/logs on the update server.',
+  logsPrivacy:
+    'Logs stay in the app private directory; after upload, view the list and contents at /api/logs on the update server.',
 } satisfies Record<keyof typeof zh, string>

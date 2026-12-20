@@ -23,14 +23,22 @@ type UploadResult = {
 }
 
 const formatBytes = (bytes: number) => {
-  if (!Number.isFinite(bytes) || bytes <= 0) {return '0 B'}
-  if (bytes < 1024) {return `${Math.round(bytes)} B`}
-  if (bytes < 1024 * 1024) {return `${(bytes / 1024).toFixed(1)} KB`}
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return '0 B'
+  }
+  if (bytes < 1024) {
+    return `${Math.round(bytes)} B`
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`
+  }
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
 const formatTime = (timestamp: number) => {
-  if (!timestamp) {return '—'}
+  if (!timestamp) {
+    return '—'
+  }
   try {
     return new Date(timestamp).toLocaleString()
   } catch {
@@ -53,7 +61,9 @@ const LogsContent = () => {
   const [status, setStatus] = useState<{ kind: 'ok' | 'error'; message: string } | null>(null)
 
   const refresh = useCallback(() => {
-    if (!bridge) {return}
+    if (!bridge) {
+      return
+    }
     try {
       setSummary(JSON.parse(bridge.getSummary()) as LogSummary)
     } catch {
@@ -62,7 +72,9 @@ const LogsContent = () => {
   }, [bridge])
 
   useEffect(() => {
-    if (!bridge) {return}
+    if (!bridge) {
+      return
+    }
     refresh()
     const timer = window.setInterval(refresh, 3000)
     return () => window.clearInterval(timer)
@@ -109,7 +121,9 @@ const LogsContent = () => {
   }, [refresh, t])
 
   const upload = () => {
-    if (!bridge) {return}
+    if (!bridge) {
+      return
+    }
     const url = updateUrl.trim()
     if (!url) {
       setStatus({ kind: 'error', message: t('logsServiceMissing') })
@@ -131,7 +145,9 @@ const LogsContent = () => {
   }
 
   const clear = () => {
-    if (!bridge) {return}
+    if (!bridge) {
+      return
+    }
     try {
       bridge.clearLogs()
       setStatus({ kind: 'ok', message: t('logsCleared') })
@@ -181,12 +197,7 @@ const LogsContent = () => {
                   </div>
                 ) : null}
                 <div className={styles.actionRow}>
-                  <Button
-                    variant="primary"
-                    size="m"
-                    disabled={uploading}
-                    onClick={upload}
-                  >
+                  <Button variant="primary" size="m" disabled={uploading} onClick={upload}>
                     {uploading ? t('logsUploading') : t('logsUpload')}
                   </Button>
                   <Button variant="outlined" size="m" onClick={clear}>
@@ -197,9 +208,7 @@ const LogsContent = () => {
 
               <section className={styles.card}>
                 <div className={styles.cardTitle}>{t('logsTailTitle')}</div>
-                <pre className={styles.logBox}>
-                  {summary?.tail ? summary.tail : t('logsEmpty')}
-                </pre>
+                <pre className={styles.logBox}>{summary?.tail ? summary.tail : t('logsEmpty')}</pre>
               </section>
 
               <div className={styles.notice}>{t('logsPrivacy')}</div>

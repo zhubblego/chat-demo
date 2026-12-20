@@ -403,7 +403,7 @@ class AiEngine(
         private val JSON = "application/json; charset=utf-8".toMediaType()
         private val ANNOTATION_INTENT =
             Regex(
-                "标注|圈出|圈一下|画圈|画个?圈|箭头|标出|标记|指出|指示|指一下|在哪|哪里|哪个位置|点哪|按哪|点击哪|怎么点|highlight|mark|circle|arrow|annotate|annotation|draw|point out|indicate|where", 
+                "标注|圈出|圈一下|画圈|画个?圈|箭头|标出|标记|指出|指示|指一下|在哪|哪里|哪个位置|点哪|按哪|点击哪|怎么点|highlight|mark|circle|arrow|annotate|annotation|draw|point out|indicate|where",
                 RegexOption.IGNORE_CASE,
             )
 

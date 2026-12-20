@@ -40,7 +40,9 @@ const readBody = (req, maxBytes) =>
     let total = 0
     let failed = false
     req.on('data', (chunk) => {
-      if (failed) {return}
+      if (failed) {
+        return
+      }
       total += chunk.length
       if (total > maxBytes) {
         failed = true
@@ -51,16 +53,22 @@ const readBody = (req, maxBytes) =>
       chunks.push(chunk)
     })
     req.on('end', () => {
-      if (!failed) {resolve(Buffer.concat(chunks).toString('utf8'))}
+      if (!failed) {
+        resolve(Buffer.concat(chunks).toString('utf8'))
+      }
     })
     req.on('error', (error) => {
-      if (!failed) {reject(error)}
+      if (!failed) {
+        reject(error)
+      }
     })
   })
 
 const normalizeLogPayload = (raw, contentType) => {
   const text = raw.trim()
-  if (!text) {return null}
+  if (!text) {
+    return null
+  }
   if (contentType.includes('application/json')) {
     let parsed
     try {
@@ -68,9 +76,13 @@ const normalizeLogPayload = (raw, contentType) => {
     } catch {
       return null
     }
-    if (!parsed || typeof parsed !== 'object') {return null}
+    if (!parsed || typeof parsed !== 'object') {
+      return null
+    }
     const log = typeof parsed.log === 'string' ? parsed.log : parsed.logText
-    if (typeof log !== 'string' || !log.trim()) {return null}
+    if (typeof log !== 'string' || !log.trim()) {
+      return null
+    }
     return {
       log: log.slice(0, MAX_LOG_BYTES),
       device: typeof parsed.device === 'string' ? parsed.device.slice(0, 120) : '',
@@ -81,11 +93,17 @@ const normalizeLogPayload = (raw, contentType) => {
         typeof parsed.versionCode === 'number' || typeof parsed.versionCode === 'string'
           ? String(parsed.versionCode).slice(0, 40)
           : '',
-      clientUploadedAt:
-        typeof parsed.uploadedAt === 'string' ? parsed.uploadedAt.slice(0, 80) : '',
+      clientUploadedAt: typeof parsed.uploadedAt === 'string' ? parsed.uploadedAt.slice(0, 80) : '',
     }
   }
-  return { log: text.slice(0, MAX_LOG_BYTES), device: '', androidVersion: '', appVersion: '', versionCode: '', clientUploadedAt: '' }
+  return {
+    log: text.slice(0, MAX_LOG_BYTES),
+    device: '',
+    androidVersion: '',
+    appVersion: '',
+    versionCode: '',
+    clientUploadedAt: '',
+  }
 }
 
 const readLogEntries = () => {
@@ -97,7 +115,9 @@ const readLogEntries = () => {
   }
   const entries = []
   for (const name of names) {
-    if (!LOG_FILE_RE.test(name)) {continue}
+    if (!LOG_FILE_RE.test(name)) {
+      continue
+    }
     try {
       const filePath = path.join(LOGS_DIR, name)
       const stat = statSync(filePath)
@@ -106,7 +126,8 @@ const readLogEntries = () => {
         id: typeof parsed.id === 'string' ? parsed.id : name.replace(/\.json$/, ''),
         filename: name,
         size: stat.size,
-        receivedAt: typeof parsed.receivedAt === 'string' ? parsed.receivedAt : stat.mtime.toISOString(),
+        receivedAt:
+          typeof parsed.receivedAt === 'string' ? parsed.receivedAt : stat.mtime.toISOString(),
         device: typeof parsed.device === 'string' ? parsed.device : '',
         androidVersion: typeof parsed.androidVersion === 'string' ? parsed.androidVersion : '',
         appVersion: typeof parsed.appVersion === 'string' ? parsed.appVersion : '',
@@ -148,7 +169,10 @@ const server = http.createServer(async (req, res) => {
         return
       }
       const now = new Date()
-      const id = `${now.toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)}-${Math.random().toString(16).slice(2, 6)}`
+      const id = `${now
+        .toISOString()
+        .replace(/[-:.TZ]/g, '')
+        .slice(0, 14)}-${Math.random().toString(16).slice(2, 6)}`
       const filename = `${id}.json`
       const record = {
         id,
