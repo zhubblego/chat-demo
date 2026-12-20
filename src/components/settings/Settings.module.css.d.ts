@@ -1,9 +1,11 @@
 declare const styles: {
-  readonly dialog: string
-  readonly dialogMain: string
-  readonly navigation: string
-  readonly navItem: string
-  readonly navItemActive: string
+  readonly page: string
+  readonly moreBody: string
+  readonly moreList: string
+  readonly moreItem: string
+  readonly moreItemIcon: string
+  readonly moreItemLabel: string
+  readonly moreItemChevron: string
   readonly contentWrap: string
   readonly content: string
   readonly contentBody: string

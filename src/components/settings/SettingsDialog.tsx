@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  IconChevronRightOutline14,
   IconDarkOutline16,
   IconDataOutline16,
   IconDownloadOutline16,
@@ -42,17 +43,32 @@ import { Modal } from '../base/Modal.js'
 import { Select } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
 import { ModelProviderSection } from './ModelProviderSection.js'
-import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
+import {
+  backSettings,
+  closeSettings,
+  openSettings,
+  useSettingsDialog,
+  type SettingsPage,
+  type SettingsSection,
+} from './settingsDialogState.js'
+import { MobileHeader } from '../session/MobileHeader.js'
 import styles from './Settings.module.css'
 
 /**
- * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置、HTTP 代理、在线更新）、「数据管理」（导入、导出、删除）与「模型设置」（自定义模型 API、ASR、TTS、联网搜索）。
- * 桌面端为居中弹窗、左侧导航；移动端为底部弹层、导航横排在内容上方
+ * 全屏设置页：更多页列出「通用设置」「数据管理」「模型设置」，点击进入对应全屏功能页。
+ * 通用设置含主题、语言、朗读音色、位置、HTTP 代理、在线更新；数据管理含导入、导出、删除；模型设置含自定义模型 API、ASR、TTS、联网搜索。
  */
 export const SettingsDialog = () => {
   const open = useSettingsDialog((state) => state.open)
   const historyImport = useHistoryImport()
   return open ? <SettingsContent historyImport={historyImport} /> : null
+}
+
+const PAGE_TITLES: Record<SettingsPage, TranslationKey> = {
+  more: 'more',
+  general: 'settingDialogAsideGeneralOptionLabel',
+  data: 'settingDialogAsideDataOptionLabel',
+  models: 'settingDialogAsideModelsOptionLabel',
 }
 
 const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode }[] = [
@@ -71,8 +87,7 @@ const SettingsContent = ({
   historyImport: ReturnType<typeof useHistoryImport>
 }) => {
   const t = useTranslate()
-  // 打开时按调用方指定的分组选中，之后在弹窗内切换
-  const [section, setSection] = useState(() => useSettingsDialog.getState().section)
+  const page = useSettingsDialog((state) => state.page)
   const historyDelete = useHistoryDelete()
   const replacingHistory = useChatStore((state) => state.importingHistory)
   const historyBusy = historyImport.busy || historyDelete.busy || replacingHistory
@@ -82,6 +97,12 @@ const SettingsContent = ({
   const scrollDragRef = useRef<{ startY: number; startScroll: number; thumbHeight: number } | null>(
     null
   )
+
+  useEffect(() => {
+    if (contentRef.current) {
+      contentRef.current.scrollTop = 0
+    }
+  }, [page])
 
   useEffect(() => {
     const el = contentRef.current
@@ -103,9 +124,7 @@ const SettingsContent = ({
       const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, el.scrollTop / maxScroll)) : 0
       const thumbTop = Math.round(ratio * maxTop)
       setScrollbar((previous) =>
-        previous.visible &&
-        previous.thumbTop === thumbTop &&
-        previous.thumbHeight === thumbHeight
+        previous.visible && previous.thumbTop === thumbTop && previous.thumbHeight === thumbHeight
           ? previous
           : { visible: true, thumbTop, thumbHeight }
       )
@@ -123,7 +142,7 @@ const SettingsContent = ({
       el.removeEventListener('scroll', update)
       window.removeEventListener('resize', update)
     }
-  }, [section])
+  }, [page])
 
   const handleThumbPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const el = contentRef.current
@@ -183,89 +202,101 @@ const SettingsContent = ({
     el.scrollTop = ratio * maxScroll
   }
 
+  const handleClose = () => {
+    if (!historyDelete.busy) {
+      historyImport.dismiss()
+      closeSettings()
+    }
+  }
+
   return (
     <>
-      <Modal
-        title={t('settings')}
-        closable
-        className={styles.dialog}
-        mainClassName={styles.dialogMain}
-        onClose={() => {
-          if (!historyDelete.busy) {
-            historyImport.dismiss()
-            closeSettings()
-          }
-        }}
+      <div
+        className={styles.page}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t(PAGE_TITLES[page])}
       >
-        <div role="tablist" className={styles.navigation}>
-          {sections.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              role="tab"
-              aria-selected={section === item.value}
-              className={clsx(styles.navItem, section === item.value && styles.navItemActive)}
-              onClick={() => setSection(item.value)}
-            >
-              {item.icon}
-              {t(item.label)}
-            </button>
-          ))}
-        </div>
-        <div className={styles.contentWrap}>
-          <div ref={contentRef} role="tabpanel" className={styles.content}>
-            <div ref={contentBodyRef} className={styles.contentBody}>
-              {section === 'general' ? (
-                <>
-                  <ThemeSetting />
-                  <LocaleSetting />
-                  <TtsVoiceSetting />
-                  <LocationSetting />
-                  <HttpProxySetting />
-                  <UpdateSetting />
-                </>
-              ) : section === 'models' ? (
-                <ModelProviderSection />
-              ) : (
-                <>
-                  <ImportHistory historyImport={historyImport} disabled={historyBusy} />
-                  <ExportHistory disabled={historyBusy} />
-                  <SettingCell
-                    label={t('deleteAllSessions')}
-                    status={null}
-                    action={
-                      <Button
-                        variant="dangerOutlined"
-                        size="m"
-                        className={styles.cellButton}
-                        disabled={historyBusy}
-                        onClick={historyDelete.open}
-                      >
-                        {t('delete')}
-                      </Button>
-                    }
-                  />
-                </>
-              )}
+        <MobileHeader
+          title={t(PAGE_TITLES[page])}
+          onBack={page === 'more' ? handleClose : backSettings}
+          backLabel={t(page === 'more' ? 'backToSessions' : 'backToMore')}
+        />
+        {page === 'more' ? (
+          <div className={styles.moreBody}>
+            <div className={styles.moreList}>
+              {sections.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  className={styles.moreItem}
+                  onClick={() => openSettings(item.value)}
+                >
+                  <span className={styles.moreItemIcon}>{item.icon}</span>
+                  <span className={styles.moreItemLabel}>{t(item.label)}</span>
+                  <span className={styles.moreItemChevron}>
+                    <IconChevronRightOutline14 />
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
-          {scrollbar.visible ? (
-            <div className={styles.scrollTrack} onPointerDown={handleTrackPointerDown}>
-              <div
-                className={styles.scrollThumb}
-                style={{
-                  top: `${String(scrollbar.thumbTop)}px`,
-                  height: `${String(scrollbar.thumbHeight)}px`,
-                }}
-                onPointerDown={handleThumbPointerDown}
-                onPointerMove={handleThumbPointerMove}
-                onPointerUp={handleThumbPointerEnd}
-                onPointerCancel={handleThumbPointerEnd}
-              />
+        ) : (
+          <div className={styles.contentWrap}>
+            <div ref={contentRef} className={styles.content}>
+              <div ref={contentBodyRef} className={styles.contentBody}>
+                {page === 'general' ? (
+                  <>
+                    <ThemeSetting />
+                    <LocaleSetting />
+                    <TtsVoiceSetting />
+                    <LocationSetting />
+                    <HttpProxySetting />
+                    <UpdateSetting />
+                  </>
+                ) : page === 'models' ? (
+                  <ModelProviderSection />
+                ) : (
+                  <>
+                    <ImportHistory historyImport={historyImport} disabled={historyBusy} />
+                    <ExportHistory disabled={historyBusy} />
+                    <SettingCell
+                      label={t('deleteAllSessions')}
+                      status={null}
+                      action={
+                        <Button
+                          variant="dangerOutlined"
+                          size="m"
+                          className={styles.cellButton}
+                          disabled={historyBusy}
+                          onClick={historyDelete.open}
+                        >
+                          {t('delete')}
+                        </Button>
+                      }
+                    />
+                  </>
+                )}
+              </div>
             </div>
-          ) : null}
-        </div>
-      </Modal>
+            {scrollbar.visible ? (
+              <div className={styles.scrollTrack} onPointerDown={handleTrackPointerDown}>
+                <div
+                  className={styles.scrollThumb}
+                  style={{
+                    top: `${String(scrollbar.thumbTop)}px`,
+                    height: `${String(scrollbar.thumbHeight)}px`,
+                  }}
+                  onPointerDown={handleThumbPointerDown}
+                  onPointerMove={handleThumbPointerMove}
+                  onPointerUp={handleThumbPointerEnd}
+                  onPointerCancel={handleThumbPointerEnd}
+                />
+              </div>
+            ) : null}
+          </div>
+        )}
+      </div>
       {historyImport.file ? <ImportConfirm historyImport={historyImport} /> : null}
       {historyDelete.opened ? <DeleteAllConfirm historyDelete={historyDelete} /> : null}
     </>

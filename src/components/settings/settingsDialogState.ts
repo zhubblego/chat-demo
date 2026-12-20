@@ -1,17 +1,27 @@
 import { create } from 'zustand'
 import { hasActiveModel } from '../../services/settings.js'
 
-/** 设置弹窗的分组：通用设置 / 数据管理 / 模型设置 */
+/** 通用设置 / 数据管理 / 模型设置 */
 export type SettingsSection = 'general' | 'data' | 'models'
 
-/** 设置弹窗：侧边栏底部、未选择模型时的操作与 401 提示都可以打开；section 为打开时选中的分组 */
+/** 全屏设置页：更多（入口列表）或具体功能页 */
+export type SettingsPage = 'more' | SettingsSection
+
+/** 全屏设置页开关：更多、侧边栏、未选择模型时的操作与 401 提示都可以打开 */
 export const useSettingsDialog = create(() => ({
   open: false,
-  section: 'general' as SettingsSection,
+  page: 'more' as SettingsPage,
 }))
 
+export const openMore = () => useSettingsDialog.setState({ open: true, page: 'more' })
+
 export const openSettings = (section: SettingsSection) =>
-  useSettingsDialog.setState({ open: true, section })
+  useSettingsDialog.setState({ open: true, page: section })
+
+export const backSettings = () =>
+  useSettingsDialog.setState((state) =>
+    state.page === 'more' ? { open: false } : { page: 'more' }
+  )
 
 export const closeSettings = () => useSettingsDialog.setState({ open: false })
 

@@ -1,8 +1,7 @@
 import clsx from 'clsx'
 import { IconEllipsisOutline16, IconSettingsOutline16, NewChatIcon } from '../base/icons.js'
 import { useTranslate } from '../../i18n/index.js'
-import { Menu } from '../base/Menu.js'
-import { openSettings } from '../settings/settingsDialogState.js'
+import { openMore } from '../settings/settingsDialogState.js'
 import { openHistory, toggleHistory, useHistoryPanel } from './historyPanelState.js'
 import styles from './Sider.module.css'
 
@@ -30,13 +29,13 @@ export const SideToolbar = () => {
         <button
           type="button"
           className={styles.toolbarButton}
-          aria-label={t('settings')}
-          onClick={() => openSettings('general')}
+          aria-label={t('more')}
+          onClick={openMore}
         >
           <span className={styles.toolbarIcon}>
             <IconSettingsOutline16 />
           </span>
-          <span className={styles.toolbarLabel}>{t('settings')}</span>
+          <span className={styles.toolbarLabel}>{t('more')}</span>
         </button>
       </div>
     </nav>
@@ -62,28 +61,14 @@ export const MobileBottomBar = () => {
         <span className={styles.bottomBarLabel}>{t('toolbarChat')}</span>
       </button>
       <div className={styles.bottomBarSpacer} />
-      <Menu
-        align="end"
-        options={[
-          {
-            key: 'settings',
-            label: t('settings'),
-            icon: <IconSettingsOutline16 />,
-            onSelect: () => openSettings('general'),
-          },
-        ]}
+      <button
+        type="button"
+        className={styles.bottomBarMenuButton}
+        aria-label={t('more')}
+        onClick={openMore}
       >
-        {({ toggle }) => (
-          <button
-            type="button"
-            className={styles.bottomBarMenuButton}
-            aria-label={t('more')}
-            onClick={toggle}
-          >
-            <IconEllipsisOutline16 />
-          </button>
-        )}
-      </Menu>
+        <IconEllipsisOutline16 />
+      </button>
     </nav>
   )
 }

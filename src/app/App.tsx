@@ -14,7 +14,11 @@ import { closeSearchPanel } from '../components/search/searchPanelState.js'
 import { SessionView } from '../components/session/SessionView.js'
 import { MobileHeader } from '../components/session/MobileHeader.js'
 import { Welcome } from '../components/session/Welcome.js'
-import { ensureModelSelection } from '../components/settings/settingsDialogState.js'
+import {
+  backSettings,
+  ensureModelSelection,
+  useSettingsDialog,
+} from '../components/settings/settingsDialogState.js'
 import { SettingsDialog } from '../components/settings/SettingsDialog.js'
 import { Toast } from '../components/base/Toast.js'
 import { showToast } from '../components/base/toastState.js'
@@ -101,6 +105,10 @@ export const App = () => {
   // 安卓左边缘返回手势/返回键：对话页回到会话首屏，首屏则交还系统最小化
   useEffect(() => {
     const handleBack = () => {
+      if (useSettingsDialog.getState().open) {
+        backSettings()
+        return true
+      }
       if (useHistoryPanel.getState().open) {
         return false
       }
@@ -191,8 +199,8 @@ export const App = () => {
         </main>
         {isMobile && historyOpen ? <MobileBottomBar /> : null}
         <SearchPanel />
+        <SettingsDialog />
       </div>
-      <SettingsDialog />
       <Toast />
     </>
   )
