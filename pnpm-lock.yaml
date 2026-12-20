@@ -38,6 +38,9 @@ importers:
       katex:
         specifier: 0.16.22
         version: 0.16.22
+      konva:
+        specifier: ^10.14.0
+        version: 10.14.0
       mdast-util-find-and-replace:
         specifier: 3.0.2
         version: 3.0.2
@@ -1429,6 +1432,20 @@ packages:
 
   kolorist@1.8.0:
     resolution: {integrity: sha512-Y+60/zizpJ3HRH8DCss+q95yr6145JXZo46OTpFvDZWLfRCE4qChOyk1b26nMaNpfHHgxagk9dXT5OP0Tfe+dQ==}
+
+  konva@10.14.0:
+    resolution: {integrity: sha512-D7ap6uop/JQ2HEPUK2MvQB8oky+YPknzE7RbsTNGIz/PSV+2S8Hba3R8Z/sU7VujOqdd3jc2WucfHTfGsztnPQ==}
+    peerDependencies:
+      '@napi-rs/canvas': ^1.1.0
+      canvas: ^3.0.0
+      skia-canvas: ^3.0.0 || ^4.0.0
+    peerDependenciesMeta:
+      '@napi-rs/canvas':
+        optional: true
+      canvas:
+        optional: true
+      skia-canvas:
+        optional: true
 
   langium@3.3.1:
     resolution: {integrity: sha512-QJv/h939gDpvT+9SiLVlY7tZC3xB2qK57v0J04Sh9wpMb6MP1q8gB21L3WIo8T5P1MSMg3Ep14L7KkDCFG3y4w==}
@@ -2915,6 +2932,8 @@ snapshots:
   khroma@2.1.0: {}
 
   kolorist@1.8.0: {}
+
+  konva@10.14.0: {}
 
   langium@3.3.1:
     dependencies:

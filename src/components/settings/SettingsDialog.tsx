@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  IconAssistantOutline16,
   IconChevronRightOutline14,
   IconDarkOutline16,
   IconDataOutline16,
@@ -52,10 +53,11 @@ import {
   type SettingsSection,
 } from './settingsDialogState.js'
 import { MobileHeader } from '../session/MobileHeader.js'
+import { openAssistantPage } from '../assistant/assistantPageState.js'
 import styles from './Settings.module.css'
 
 /**
- * 全屏设置页：更多页按「设置」分组列出通用设置、模型设置，按「数据」分组列出数据管理，点击进入对应全屏功能页。
+ * 全屏设置页：更多页按「设置」分组列出通用设置、模型设置，按「数据」分组列出数据管理，按「助手」分组列出 AI 悬浮助手，点击进入对应全屏功能页。
  * 通用设置含主题、语言、朗读音色、位置、HTTP 代理、在线更新；数据管理含导入、导出、删除；模型设置含自定义模型 API、ASR、TTS、联网搜索。
  */
 export const SettingsDialog = () => {
@@ -71,28 +73,44 @@ const PAGE_TITLES: Record<SettingsPage, TranslationKey> = {
   models: 'settingDialogAsideModelsOptionLabel',
 }
 
-type SectionItem = { value: SettingsSection; label: TranslationKey; icon: ReactNode }
+type MoreItem = {
+  key: string
+  label: TranslationKey
+  icon: ReactNode
+  onSelect: () => void
+}
 
-const sectionGroups: { label: TranslationKey; items: SectionItem[] }[] = [
+const settingsItem = (value: SettingsSection, label: TranslationKey, icon: ReactNode): MoreItem => ({
+  key: value,
+  label,
+  icon,
+  onSelect: () => openSettings(value),
+})
+
+const sectionGroups: { label: TranslationKey; items: MoreItem[] }[] = [
   {
     label: 'moreSettingsGroup',
     items: [
-      {
-        value: 'general',
-        label: 'settingDialogAsideGeneralOptionLabel',
-        icon: <IconSettingsOutline16 />,
-      },
-      {
-        value: 'models',
-        label: 'settingDialogAsideModelsOptionLabel',
-        icon: <IconLinkOutline16 />,
-      },
+      settingsItem('general', 'settingDialogAsideGeneralOptionLabel', <IconSettingsOutline16 />),
+      settingsItem('models', 'settingDialogAsideModelsOptionLabel', <IconLinkOutline16 />),
     ],
   },
   {
     label: 'moreDataGroup',
+    items: [settingsItem('data', 'settingDialogAsideDataOptionLabel', <IconDataOutline16 />)],
+  },
+  {
+    label: 'moreAssistantGroup',
     items: [
-      { value: 'data', label: 'settingDialogAsideDataOptionLabel', icon: <IconDataOutline16 /> },
+      {
+        key: 'assistant',
+        label: 'assistantTitle',
+        icon: <IconAssistantOutline16 />,
+        onSelect: () => {
+          closeSettings()
+          openAssistantPage()
+        },
+      },
     ],
   },
 ]
@@ -232,10 +250,10 @@ const SettingsContent = ({
           <div className={styles.moreGroupTitle}>{t(group.label)}</div>
           {group.items.map((item) => (
             <button
-              key={item.value}
+              key={item.key}
               type="button"
               className={styles.moreItem}
-              onClick={() => openSettings(item.value)}
+              onClick={item.onSelect}
             >
               <span className={styles.moreItemIcon}>{item.icon}</span>
               <span className={styles.moreItemLabel}>{t(item.label)}</span>

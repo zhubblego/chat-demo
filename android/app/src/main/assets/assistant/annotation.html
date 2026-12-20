@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>屏幕标注</title>
+  <link rel="stylesheet" href="annotation.css">
+</head>
+<body>
+  <div id="editor" class="hidden">
+    <header class="editor-header">
+      <button id="editor-cancel" class="btn ghost" type="button">取消</button>
+      <div class="editor-title">人工标注</div>
+      <button id="editor-send" class="btn primary" type="button">发给 AI</button>
+    </header>
+    <div class="tool-row" id="tool-row">
+      <button data-tool="select" class="tool active" type="button">选择</button>
+      <button data-tool="circle" class="tool" type="button">圆圈</button>
+      <button data-tool="rect" class="tool" type="button">矩形</button>
+      <button data-tool="arrow" class="tool" type="button">箭头</button>
+      <button data-tool="pen" class="tool" type="button">画笔</button>
+      <button data-tool="text" class="tool" type="button">文字</button>
+      <span class="tool-divider"></span>
+      <button id="tool-undo" class="tool" type="button">撤销</button>
+      <button id="tool-redo" class="tool" type="button">重做</button>
+      <button id="tool-delete" class="tool danger" type="button">删除</button>
+      <button id="tool-clear" class="tool danger" type="button">清空</button>
+    </div>
+    <div class="text-row">
+      <input id="text-input" type="text" maxlength="40" placeholder="文字工具内容（可选）">
+    </div>
+    <div id="stage-wrap" class="stage-wrap">
+      <div id="stage"></div>
+    </div>
+    <div class="question-row">
+      <input id="question-input" type="text" maxlength="200" placeholder="补充问题（可选）">
+    </div>
+    <div class="editor-hint">圈选、画箭头或写文字后点击「发给 AI」</div>
+  </div>
+  <div id="overlay" class="hidden"></div>
+  <script src="konva.min.js"></script>
+  <script src="annotation.js"></script>
+</body>
+</html>

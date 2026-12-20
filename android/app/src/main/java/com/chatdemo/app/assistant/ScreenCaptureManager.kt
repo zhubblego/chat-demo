@@ -1,0 +1,475 @@
+package com.chatdemo.app.assistant
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.Image
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
+import android.util.DisplayMetrics
+import android.view.Display
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
+
+sealed interface CaptureResult {
+    data class Success(
+        val frame: CapturedFrame,
+    ) : CaptureResult
+
+    data object PermissionLost : CaptureResult
+
+    data object NoFreshFrame : CaptureResult
+
+    data object InvalidSize : CaptureResult
+
+    data object SecureOrBlackFrame : CaptureResult
+
+    data class Failed(
+        val reason: String,
+    ) : CaptureResult
+}
+
+data class FrameMeta(
+    val frameId: String,
+    val capturedAt: Long,
+    val imageWidth: Int,
+    val imageHeight: Int,
+    val displayWidth: Int,
+    val displayHeight: Int,
+    val rotation: Int,
+    val densityDpi: Int,
+    val captureSessionId: String,
+) {
+    fun toJson(): JSONObject =
+        JSONObject()
+            .put("frameId", frameId)
+            .put("capturedAt", capturedAt)
+            .put("imageWidth", imageWidth)
+            .put("imageHeight", imageHeight)
+            .put("displayWidth", displayWidth)
+            .put("displayHeight", displayHeight)
+            .put("rotation", rotation)
+            .put("densityDpi", densityDpi)
+            .put("captureSessionId", captureSessionId)
+}
+
+data class CapturedFrame(
+    val bitmap: Bitmap,
+    val meta: FrameMeta,
+)
+
+/**
+ * 保留 MediaProjection 采集会话，通过 ImageReader 按需获取最新帧。
+ * 取干净截图时由调用方先隐藏悬浮窗，再传入隐藏完成的时间戳，只接受晚于该时间戳的新帧。
+ */
+class ScreenCaptureManager(
+    context: Context,
+    private val onProjectionStopped: () -> Unit,
+    private val onDisplayChanged: () -> Unit,
+) {
+    private val appContext = context.applicationContext
+    private val mainHandler = Handler(appContext.mainLooper)
+    private var captureThread: HandlerThread? = null
+    private var captureHandler: Handler? = null
+    private val frameCounter = AtomicInteger(0)
+    private val timeFormat = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
+
+    private var projection: MediaProjection? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var imageReader: ImageReader? = null
+    private var displayManager: DisplayManager? = null
+    private var width = 0
+    private var height = 0
+    private var densityDpi = 0
+    private var rotation = 0
+    private val sessionId = "session-${System.currentTimeMillis().toString(36)}"
+
+    private class PendingCapture(
+        val minTimestampNs: Long,
+        val timeoutMs: Long,
+        val callback: (CaptureResult) -> Unit,
+    ) {
+        val startedNs: Long = System.nanoTime()
+        var timeoutRunnable: Runnable? = null
+    }
+
+    private val pendingLock = Any()
+    private var pending: PendingCapture? = null
+    private var released = false
+
+    private val projectionCallback =
+        object : MediaProjection.Callback() {
+            override fun onStop() {
+                mainHandler.post {
+                    if (!released) onProjectionStopped()
+                }
+            }
+        }
+
+    private val displayListener =
+        object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) {}
+
+            override fun onDisplayRemoved(displayId: Int) {}
+
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId != Display.DEFAULT_DISPLAY) return
+                mainHandler.post { handleDisplayChanged() }
+            }
+        }
+
+    val isActive: Boolean
+        get() = projection != null && virtualDisplay != null && imageReader != null
+
+    fun start(
+        resultCode: Int,
+        resultData: Intent,
+    ): Boolean {
+        if (resultCode != Activity.RESULT_OK) return false
+        if (isActive || projection != null) release()
+        released = false
+        return try {
+            val manager =
+                appContext.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val mediaProjection = manager.getMediaProjection(resultCode, resultData)
+            if (mediaProjection == null) {
+                return false
+            }
+            projection = mediaProjection
+            mediaProjection.registerCallback(projectionCallback, mainHandler)
+            val (w, h, dpi, r) = displayMetrics()
+            if (w <= 0 || h <= 0) {
+                release()
+                return false
+            }
+            width = w
+            height = h
+            densityDpi = dpi
+            rotation = r
+            captureThread = HandlerThread("AssistantCapture").apply { start() }
+            captureHandler = Handler(captureThread?.looper ?: android.os.Looper.getMainLooper())
+            createCapturePipeline()
+            registerDisplayListener()
+            true
+        } catch (_: Throwable) {
+            release()
+            false
+        }
+    }
+
+    fun stop() {
+        release()
+    }
+
+    /** 等待时间戳晚于 minTimestampNs 的新帧并转为 Bitmap；超时返回 NoFreshFrame */
+    fun captureFrameAfter(
+        minTimestampNs: Long,
+        timeoutMs: Long,
+        callback: (CaptureResult) -> Unit,
+    ) {
+        if (!isActive) {
+            callback(CaptureResult.PermissionLost)
+            return
+        }
+        val request = PendingCapture(minTimestampNs, timeoutMs, callback)
+        synchronized(pendingLock) {
+            pending?.let { old ->
+                old.timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+            }
+            pending = request
+        }
+        val timeout =
+            Runnable {
+                val timedOut =
+                    synchronized(pendingLock) {
+                        if (pending === request) {
+                            pending = null
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                if (timedOut) {
+                    mainHandler.post { callback(CaptureResult.NoFreshFrame) }
+                }
+            }
+        request.timeoutRunnable = timeout
+        mainHandler.postDelayed(timeout, timeoutMs)
+    }
+
+    private fun createCapturePipeline() {
+        val handler = captureHandler ?: return
+        val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+        imageReader = reader
+        reader.setOnImageAvailableListener({ imageReader ->
+            val image =
+                try {
+                    imageReader.acquireLatestImage()
+                } catch (_: Throwable) {
+                    null
+                } ?: return@setOnImageAvailableListener
+            try {
+                handleImage(image)
+            } finally {
+                try {
+                    image.close()
+                } catch (_: Throwable) {
+                }
+            }
+        }, handler)
+        virtualDisplay =
+            projection?.createVirtualDisplay(
+                "AssistantScreenCapture",
+                width,
+                height,
+                densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                reader.surface,
+                null,
+                handler,
+            )
+    }
+
+    private fun handleImage(image: Image) {
+        val timestamp = image.timestamp
+        val request =
+            synchronized(pendingLock) {
+                val current = pending
+                if (current != null &&
+                    (
+                        timestamp >= current.minTimestampNs ||
+                            System.nanoTime() - current.startedNs >= 250_000_000L
+                    )
+                ) {
+                    pending = null
+                    current
+                } else {
+                    null
+                }
+            } ?: return
+        request.timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        val result = convertImage(image)
+        mainHandler.post { request.callback(result) }
+    }
+
+    private fun convertImage(image: Image): CaptureResult {
+        return try {
+            val plane = image.planes.firstOrNull() ?: return CaptureResult.InvalidSize
+            val buffer = plane.buffer
+            val pixelStride = plane.pixelStride
+            val rowStride = plane.rowStride
+            val paddedWidth = rowStride / pixelStride
+            if (paddedWidth <= 0 || image.height <= 0) return CaptureResult.InvalidSize
+            val padded = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
+            padded.copyPixelsFromBuffer(buffer)
+            val bitmap =
+                if (paddedWidth == width) {
+                    padded
+                } else {
+                    Bitmap.createBitmap(padded, 0, 0, width, height).also { padded.recycle() }
+                }
+            if (isBlackFrame(bitmap)) {
+                bitmap.recycle()
+                CaptureResult.SecureOrBlackFrame
+            } else {
+                val meta =
+                    FrameMeta(
+                        frameId =
+                            "frame-${timeFormat.format(Date())}-${String.format(Locale.US, "%04d", frameCounter.incrementAndGet())}",
+                        capturedAt = System.currentTimeMillis(),
+                        imageWidth = bitmap.width,
+                        imageHeight = bitmap.height,
+                        displayWidth = width,
+                        displayHeight = height,
+                        rotation = rotation,
+                        densityDpi = densityDpi,
+                        captureSessionId = sessionId,
+                    )
+                CaptureResult.Success(CapturedFrame(bitmap, meta))
+            }
+        } catch (t: Throwable) {
+            CaptureResult.Failed(t.message ?: "截图失败")
+        }
+    }
+
+    private fun isBlackFrame(bitmap: Bitmap): Boolean {
+        val sampleCols = 16
+        val sampleRows = 24
+        var nonBlack = 0
+        for (row in 0 until sampleRows) {
+            val y = ((row + 0.5) * bitmap.height / sampleRows).toInt().coerceIn(0, bitmap.height - 1)
+            for (col in 0 until sampleCols) {
+                val x =
+                    ((col + 0.5) * bitmap.width / sampleCols).toInt().coerceIn(0, bitmap.width - 1)
+                val pixel = bitmap.getPixel(x, y)
+                val alpha = (pixel ushr 24) and 0xFF
+                val r = (pixel shr 16) and 0xFF
+                val g = (pixel shr 8) and 0xFF
+                val b = pixel and 0xFF
+                if (alpha > 8 && (r > 6 || g > 6 || b > 6)) {
+                    nonBlack += 1
+                }
+            }
+        }
+        return nonBlack == 0
+    }
+
+    private fun handleDisplayChanged() {
+        if (!isActive || released) return
+        val (w, h, dpi, r) = displayMetrics()
+        if (w <= 0 || h <= 0) return
+        if (w == width && h == height && r == rotation) return
+        try {
+            width = w
+            height = h
+            densityDpi = dpi
+            rotation = r
+            val oldDisplay = virtualDisplay
+            val oldReader = imageReader
+            virtualDisplay = null
+            imageReader = null
+            try {
+                oldDisplay?.release()
+            } catch (_: Throwable) {
+            }
+            try {
+                oldReader?.close()
+            } catch (_: Throwable) {
+            }
+            createCapturePipeline()
+            onDisplayChanged()
+        } catch (_: Throwable) {
+            onDisplayChanged()
+        }
+    }
+
+    private fun displayMetrics(): DisplaySize {
+        val displayManager =
+            appContext.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        val display = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
+        if (display != null) {
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            display.getRealMetrics(metrics)
+            if (metrics.widthPixels > 0 && metrics.heightPixels > 0) {
+                return DisplaySize(
+                    metrics.widthPixels,
+                    metrics.heightPixels,
+                    metrics.densityDpi,
+                    display.rotation,
+                )
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
+            val bounds = wm?.currentWindowMetrics?.bounds
+            if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
+                val dm = appContext.resources.displayMetrics
+                return DisplaySize(bounds.width(), bounds.height(), dm.densityDpi, 0)
+            }
+        }
+        return DisplaySize(0, 0, 0, 0)
+    }
+
+    private data class DisplaySize(
+        val width: Int,
+        val height: Int,
+        val dpi: Int,
+        val rotation: Int,
+    )
+
+    private fun registerDisplayListener() {
+        try {
+            val manager = appContext.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+            displayManager = manager
+            manager?.registerDisplayListener(displayListener, mainHandler)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun unregisterDisplayListener() {
+        try {
+            displayManager?.unregisterDisplayListener(displayListener)
+        } catch (_: Throwable) {
+        }
+        displayManager = null
+    }
+
+    private fun release() {
+        released = true
+        synchronized(pendingLock) {
+            pending?.let { old ->
+                old.timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+                pending = null
+                mainHandler.post { old.callback(CaptureResult.PermissionLost) }
+            }
+        }
+        unregisterDisplayListener()
+        try {
+            imageReader?.setOnImageAvailableListener(null, null)
+        } catch (_: Throwable) {
+        }
+        try {
+            virtualDisplay?.release()
+        } catch (_: Throwable) {
+        }
+        try {
+            imageReader?.close()
+        } catch (_: Throwable) {
+        }
+        try {
+            projection?.unregisterCallback(projectionCallback)
+        } catch (_: Throwable) {
+        }
+        try {
+            projection?.stop()
+        } catch (_: Throwable) {
+        }
+        virtualDisplay = null
+        imageReader = null
+        projection = null
+        try {
+            captureThread?.quitSafely()
+        } catch (_: Throwable) {
+        }
+        captureThread = null
+        captureHandler = null
+    }
+
+    companion object {
+        fun bitmapToJpegDataUrl(
+            bitmap: Bitmap,
+            maxSide: Int = 1280,
+            quality: Int = 82,
+        ): String {
+            val longest = maxOf(bitmap.width, bitmap.height)
+            val scaled =
+                if (longest > maxSide) {
+                    val ratio = maxSide.toFloat() / longest.toFloat()
+                    val w = (bitmap.width * ratio).toInt().coerceAtLeast(1)
+                    val h = (bitmap.height * ratio).toInt().coerceAtLeast(1)
+                    Bitmap.createScaledBitmap(bitmap, w, h, true)
+                } else {
+                    bitmap
+                }
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            if (scaled !== bitmap) scaled.recycle()
+            val base64 = android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+            return "data:image/jpeg;base64,$base64"
+        }
+    }
+}

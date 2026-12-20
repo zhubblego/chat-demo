@@ -36,9 +36,19 @@ interface ChatDemoCastBridge {
   openOverlaySettings(): void
 }
 
+interface ChatDemoAssistantBridge {
+  getState(): string
+  openOverlaySettings(): void
+  requestMicrophone(): void
+  requestNotification(): void
+  startAssistant(configJson: string): void
+  stopAssistant(): void
+}
+
 interface Window {
   ChatDemoAndroid?: ChatDemoAndroidBridge
   ChatDemoCast?: ChatDemoCastBridge
+  ChatDemoAssistant?: ChatDemoAssistantBridge
   __chatDemoUpdate?: ChatDemoUpdateCallbacks
   /** 安卓返回键/左边缘返回手势交给页面处理，返回 true 表示已消费 */
   __chatDemoHandleBack?: () => boolean

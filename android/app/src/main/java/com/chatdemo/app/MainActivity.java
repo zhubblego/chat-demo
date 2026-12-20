@@ -20,6 +20,7 @@ import com.chatdemo.app.airplay.capture.ProjectionPermissionManager;
 import com.chatdemo.app.airplay.model.CastingState;
 import com.chatdemo.app.airplay.model.CastingStatusBus;
 import com.chatdemo.app.airplay.service.ScreenCastingService;
+import com.chatdemo.app.assistant.AssistantService;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -61,12 +62,17 @@ public class MainActivity extends Activity {
     private static final int REQUEST_AUDIO_PERMISSION = 1002;
     private static final int REQUEST_SCREEN_CAPTURE = 1003;
     private static final int REQUEST_CAST_NOTIFICATIONS = 1004;
+    private static final int REQUEST_ASSISTANT_MIC = 1005;
+    private static final int REQUEST_ASSISTANT_NOTIFICATION = 1006;
+    private static final int REQUEST_ASSISTANT_CAPTURE = 1007;
 
     private WebView webView;
     private ValueCallback<Uri[]> fileChooserCallback;
     private PermissionRequest pendingAudioRequest;
     private boolean pendingCastStart = false;
     private boolean castRequestPending = false;
+    private String pendingAssistantConfig = null;
+    private boolean pendingAssistantStart = false;
     private final ExecutorService updateExecutor = Executors.newSingleThreadExecutor();
     private volatile boolean updateDownloading = false;
 
@@ -100,6 +106,7 @@ public class MainActivity extends Activity {
 
         webView.addJavascriptInterface(new AppBridge(), "ChatDemoAndroid");
         webView.addJavascriptInterface(new CastBridge(this), "ChatDemoCast");
+        webView.addJavascriptInterface(new AssistantBridge(this), "ChatDemoAssistant");
         webView.setWebViewClient(new LocalAssetWebViewClient());
         webView.setWebChromeClient(new AppChromeClient());
         webView.setDownloadListener(
@@ -228,6 +235,72 @@ public class MainActivity extends Activity {
                 });
     }
 
+    public void requestAssistantMicrophone() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        requestPermissions(
+                new String[] {Manifest.permission.RECORD_AUDIO}, REQUEST_ASSISTANT_MIC);
+    }
+
+    public void requestAssistantNotification() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                    new String[] {Manifest.permission.POST_NOTIFICATIONS},
+                    REQUEST_ASSISTANT_NOTIFICATION);
+        }
+    }
+
+    /** 检查悬浮窗、麦克风与通知权限后申请屏幕采集授权并启动助手前台服务 */
+    public void requestStartAssistant(String configJson) {
+        if (!Settings.canDrawOverlays(this)) {
+            AssistantBridge.publishError("需要先授予悬浮窗权限");
+            Toast.makeText(this, "需要先授予悬浮窗权限", Toast.LENGTH_LONG).show();
+            return;
+        }
+        pendingAssistantConfig = configJson;
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingAssistantStart = true;
+            requestPermissions(
+                    new String[] {Manifest.permission.RECORD_AUDIO}, REQUEST_ASSISTANT_MIC);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+            pendingAssistantStart = true;
+            requestPermissions(
+                    new String[] {Manifest.permission.POST_NOTIFICATIONS},
+                    REQUEST_ASSISTANT_NOTIFICATION);
+            return;
+        }
+        launchAssistantProjection();
+    }
+
+    private void launchAssistantProjection() {
+        try {
+            ProjectionPermissionManager manager = new ProjectionPermissionManager(this);
+            startActivityForResult(manager.createFullScreenCaptureIntent(), REQUEST_ASSISTANT_CAPTURE);
+        } catch (Throwable error) {
+            pendingAssistantConfig = null;
+            pendingAssistantStart = false;
+            AssistantBridge.publishError("无法打开屏幕录制授权：" + error.getMessage());
+        }
+    }
+
+    public void stopAssistantService() {
+        try {
+            startService(
+                    new Intent(this, AssistantService.class).setAction(AssistantService.ACTION_STOP));
+        } catch (Throwable error) {
+            AssistantBridge.publishError("停止助手失败：" + error.getMessage());
+        }
+    }
+
     public void openOverlayPermissionSettings() {
         try {
             startActivity(
@@ -257,6 +330,28 @@ public class MainActivity extends Activity {
                 }
             } else {
                 CastBridge.publishError("未获得系统屏幕录制授权，已取消");
+            }
+            return;
+        }
+        if (requestCode == REQUEST_ASSISTANT_CAPTURE) {
+            String configJson = pendingAssistantConfig;
+            pendingAssistantConfig = null;
+            pendingAssistantStart = false;
+            if (resultCode == Activity.RESULT_OK && data != null && configJson != null) {
+                Intent serviceIntent =
+                        new Intent(this, AssistantService.class)
+                                .setAction(AssistantService.ACTION_START)
+                                .putExtra(AssistantService.EXTRA_RESULT_CODE, resultCode)
+                                .putExtra(AssistantService.EXTRA_RESULT_DATA, data)
+                                .putExtra(AssistantService.EXTRA_CONFIG, configJson);
+                try {
+                    ContextCompat.startForegroundService(this, serviceIntent);
+                    Toast.makeText(this, "助手已启动，请切换到目标应用", Toast.LENGTH_SHORT).show();
+                } catch (Throwable error) {
+                    AssistantBridge.publishError("启动助手失败：" + error.getMessage());
+                }
+            } else {
+                AssistantBridge.publishError("未获得屏幕录制授权，助手未启动");
             }
             return;
         }
@@ -300,6 +395,34 @@ public class MainActivity extends Activity {
                         .show();
             }
             launchProjectionRequest();
+            return;
+        }
+        if (requestCode == REQUEST_ASSISTANT_MIC && pendingAssistantStart) {
+            boolean granted =
+                    grantResults.length > 0
+                            && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (!granted) {
+                pendingAssistantStart = false;
+                pendingAssistantConfig = null;
+                AssistantBridge.publishError("需要麦克风权限才能语音提问");
+                Toast.makeText(this, "需要麦克风权限才能语音提问", Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                            != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(
+                        new String[] {Manifest.permission.POST_NOTIFICATIONS},
+                        REQUEST_ASSISTANT_NOTIFICATION);
+                return;
+            }
+            pendingAssistantStart = false;
+            launchAssistantProjection();
+            return;
+        }
+        if (requestCode == REQUEST_ASSISTANT_NOTIFICATION && pendingAssistantStart) {
+            pendingAssistantStart = false;
+            launchAssistantProjection();
         }
     }
 

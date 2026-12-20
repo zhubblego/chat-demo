@@ -35,6 +35,7 @@ The output is written to `dist/`. Deploy it to a static web server or open `dist
 - Markdown, syntax highlighting, KaTeX math, and Mermaid diagrams.
 - Simplified Chinese and English, light and dark themes, mobile layouts, location settings, and chat history import and export.
 - Android screen casting: cast the whole phone screen over WebRTC to a browser viewer, with built-in LAN viewing service, pairing code, foreground notification, quick settings tile, optional floating controls, and an optional remote signaling server (`cast-server/`).
+- Android AI floating assistant (More → Assistant → AI floating assistant): single-device screen capture via MediaProjection + ImageReader, floating ball/panel, hold-to-talk voice questions, Konva.js manual annotation editor and transparent AI annotation overlay, multimodal AI answers, and voice playback. It reuses the model providers and ASR/TTS settings already configured in chat-demo.
 
 ## Data and storage
 
