@@ -14,18 +14,32 @@
       <div id="stage-wrap" class="stage-wrap">
         <div id="stage"></div>
       </div>
+      <button id="tool-ball" class="tool-ball hidden" type="button" aria-label="展开标注工具">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M4 20h4.2L19.4 8.8a1.4 1.4 0 0 0 0-2L17.2 4.6a1.4 1.4 0 0 0-2 0L4 15.8V20Zm11.8-13.4 1.6 1.6M6 16.4l9.6-9.6"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
       <div class="tool-row" id="tool-row">
-        <button data-tool="select" class="tool active" type="button">选择</button>
-        <button data-tool="circle" class="tool" type="button">圆圈</button>
-        <button data-tool="rect" class="tool" type="button">矩形</button>
-        <button data-tool="arrow" class="tool" type="button">箭头</button>
-        <button data-tool="pen" class="tool" type="button">画笔</button>
-        <button data-tool="text" class="tool" type="button">文字</button>
-        <span class="tool-divider"></span>
-        <button id="tool-undo" class="tool" type="button">撤销</button>
-        <button id="tool-redo" class="tool" type="button">重做</button>
-        <button id="tool-delete" class="tool danger" type="button">删除</button>
-        <button id="tool-clear" class="tool danger" type="button">清空</button>
+        <div class="tool-scroll">
+          <button data-tool="select" class="tool" type="button">选择</button>
+          <button data-tool="circle" class="tool" type="button">圆圈</button>
+          <button data-tool="rect" class="tool" type="button">矩形</button>
+          <button data-tool="arrow" class="tool" type="button">箭头</button>
+          <button data-tool="pen" class="tool active" type="button">画笔</button>
+          <button data-tool="text" class="tool" type="button">文字</button>
+          <span class="tool-divider"></span>
+          <button id="tool-undo" class="tool" type="button">撤销</button>
+          <button id="tool-redo" class="tool" type="button">重做</button>
+          <button id="tool-delete" class="tool danger" type="button">删除</button>
+          <button id="tool-clear" class="tool danger" type="button">清空</button>
+        </div>
+        <button id="tool-pin" class="tool pin" type="button" aria-pressed="false">钉住</button>
       </div>
       <div class="editor-dock">
         <div class="text-row hidden" id="text-row">

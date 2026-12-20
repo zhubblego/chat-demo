@@ -19,6 +19,8 @@
     drawing: null,
     shapeCounter: 1,
     submitting: false,
+    pinned: false,
+    controlsOpen: false,
   }
 
   function clamp(value) {
@@ -314,6 +316,8 @@
     state.undoStack = []
     state.redoStack = []
     state.submitting = false
+    state.pinned = false
+    state.controlsOpen = false
     var sendButton = document.getElementById('editor-send')
     if (sendButton) {
       sendButton.disabled = false
@@ -322,7 +326,8 @@
     if (questionInput) {
       questionInput.value = data.question || ''
     }
-    setTool('select')
+    setTool('pen')
+    syncControls()
     state.frameMeta = data.frameMeta || null
     if (!data.imageDataUrl) {
       renderEditor()
@@ -440,6 +445,9 @@
   function onPointerDown() {
     if (!state.stage || state.submitting) {
       return
+    }
+    if (!state.pinned && state.controlsOpen) {
+      setControlsOpen(false)
     }
     var point = pointerToNormalized()
     if (!point) {
@@ -672,12 +680,116 @@
     renderEditor()
   }
 
+  function setControlsOpen(open) {
+    state.controlsOpen = Boolean(open)
+    syncControls()
+  }
+
+  function setPinned(pinned) {
+    state.pinned = Boolean(pinned)
+    state.controlsOpen = state.pinned
+    syncControls()
+  }
+
+  function syncControls() {
+    var showControls = state.pinned || state.controlsOpen
+    var toolRow = document.getElementById('tool-row')
+    if (toolRow) {
+      toolRow.classList.toggle('hidden', !showControls)
+    }
+    var dock = document.querySelector('.editor-dock')
+    if (dock) {
+      dock.classList.toggle('hidden', !showControls)
+    }
+    var ball = document.getElementById('tool-ball')
+    if (ball) {
+      ball.classList.toggle('hidden', state.pinned)
+    }
+    var pin = document.getElementById('tool-pin')
+    if (pin) {
+      pin.classList.toggle('active', state.pinned)
+      pin.setAttribute('aria-pressed', state.pinned ? 'true' : 'false')
+      pin.textContent = state.pinned ? '已钉住' : '钉住'
+    }
+  }
+
+  function bindToolBall() {
+    var ball = document.getElementById('tool-ball')
+    if (!ball) {
+      return
+    }
+    var drag = null
+    ball.addEventListener('pointerdown', function (event) {
+      event.preventDefault()
+      try {
+        ball.setPointerCapture(event.pointerId)
+      } catch (_error) {
+        // 某些 WebView 不支持指针捕获，拖动仍可继续
+      }
+      var rect = ball.getBoundingClientRect()
+      drag = {
+        id: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        offsetX: event.clientX - rect.left,
+        offsetY: event.clientY - rect.top,
+        moved: false,
+      }
+      ball.classList.add('dragging')
+    })
+    ball.addEventListener('pointermove', function (event) {
+      if (!drag || event.pointerId !== drag.id) {
+        return
+      }
+      var dx = event.clientX - drag.startX
+      var dy = event.clientY - drag.startY
+      if (!drag.moved && Math.sqrt(dx * dx + dy * dy) < 8) {
+        return
+      }
+      drag.moved = true
+      var size = ball.offsetWidth || 48
+      var left = Math.max(4, Math.min(window.innerWidth - size - 4, event.clientX - drag.offsetX))
+      var top = Math.max(4, Math.min(window.innerHeight - size - 4, event.clientY - drag.offsetY))
+      ball.style.left = left + 'px'
+      ball.style.top = top + 'px'
+      ball.style.right = 'auto'
+      ball.style.marginTop = '0'
+      ball.style.transform = 'none'
+    })
+    var endDrag = function (event) {
+      if (!drag || event.pointerId !== drag.id) {
+        return
+      }
+      var moved = drag.moved
+      drag = null
+      ball.classList.remove('dragging')
+      if (!moved) {
+        setControlsOpen(!state.controlsOpen)
+      }
+    }
+    ball.addEventListener('pointerup', endDrag)
+    ball.addEventListener('pointercancel', function (event) {
+      if (!drag || event.pointerId !== drag.id) {
+        return
+      }
+      drag = null
+      ball.classList.remove('dragging')
+    })
+  }
+
   function bindEditorEvents() {
     document.querySelectorAll('#tool-row [data-tool]').forEach(function (button) {
       button.addEventListener('click', function () {
         setTool(button.getAttribute('data-tool'))
       })
     })
+    var pinButton = document.getElementById('tool-pin')
+    if (pinButton) {
+      pinButton.addEventListener('click', function () {
+        setPinned(!state.pinned)
+      })
+    }
+    bindToolBall()
     document.getElementById('tool-undo').addEventListener('click', function () {
       if (state.undoStack.length === 0) {
         return

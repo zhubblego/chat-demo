@@ -53,19 +53,66 @@ body {
   align-items: center;
   gap: 6px;
   box-sizing: border-box;
-  padding: 6px 8px;
-  overflow-x: auto;
+  padding: 5px 6px;
   border: 0.5px solid rgba(0, 0, 0, 0.1);
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.9);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
+}
+
+.tool-scroll {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
   scrollbar-width: none;
 }
 
-.tool-row::-webkit-scrollbar {
+.tool-scroll::-webkit-scrollbar {
   display: none;
+}
+
+.tool.pin {
+  border-color: rgba(57, 100, 254, 0.28);
+  background: #edf3fe;
+  color: #3964fe;
+}
+
+.tool.pin.active {
+  border-color: #3964fe;
+  background: #3964fe;
+  color: #ffffff;
+}
+
+.tool-ball {
+  position: fixed;
+  top: 50%;
+  right: 12px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-top: -24px;
+  padding: 0;
+  border: 0.5px solid rgba(0, 0, 0, 0.12);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+  color: #3964fe;
+  cursor: pointer;
+  touch-action: none;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.tool-ball.dragging {
+  opacity: 0.86;
 }
 
 .tool-divider {
