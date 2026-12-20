@@ -45,6 +45,7 @@ interface ChatDemoAssistantBridge {
   stopAssistant(): void
   getPendingConversations(): string
   ackConversations(idsJson: string): void
+  getConversationImage(conversationId: string, messageId: string): string | null
 }
 
 interface ChatDemoLogBridge {

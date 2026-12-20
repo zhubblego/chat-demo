@@ -500,6 +500,7 @@ class SpeechOutputManager(
             .build()
     private val activeCall = AtomicReference<Call?>(null)
     private val generation = AtomicInteger(0)
+
     @Volatile private var audioTrack: AudioTrack? = null
 
     @Volatile private var muted = false

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { useUploads } from '../../services/attachments.js'
 import type { FileAttachment } from '../../services/chat/types.js'
+import { openImageViewer } from '../base/imageViewerState.js'
 import { IconPhotoErrorFill20, IconRefreshOutline16 } from '../base/icons.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { FileCard } from '../files/FileCard.js'
@@ -112,14 +113,21 @@ export const MessageFile = ({
       )
     }
 
-    // 正常态：链接到原件
-    return link ? (
-      <a className={clsx(styles.image, styles.imageThumb)} {...link} title={file.name}>
+    // 正常态：点击在当前页全屏查看
+    return (
+      <button
+        type="button"
+        className={clsx(styles.image, styles.imageThumb)}
+        title={file.name}
+        aria-label={file.name}
+        onClick={() => {
+          if (url) {
+            openImageViewer(url, file.name)
+          }
+        }}
+      >
         {preview}
-      </a>
-    ) : (
-      // 原件还没加载出来（极短暂）
-      <div className={styles.image} />
+      </button>
     )
   }
 

@@ -1,18 +1,22 @@
 import { createId } from '../../utils/id.js'
 import * as db from './db.js'
+import type { StoredFile } from './db.js'
 import { useChatStore } from './store.js'
 import {
   toSessionSummary,
   type AssistantMessage,
+  type FileAttachment,
   type Session,
   type UserMessage,
 } from './types.js'
 
 type RawAssistantMessage = {
+  id?: string
   role?: string
   text?: string
   createdAt?: number
   model?: string
+  imageFile?: string
 }
 
 type RawAssistantConversation = {
@@ -23,26 +27,93 @@ type RawAssistantConversation = {
   messages?: RawAssistantMessage[]
 }
 
+type ConversationBridge = {
+  getConversationImage?: (conversationId: string, messageId: string) => string | null
+}
+
+type BuiltSession = {
+  session: Session
+  files: StoredFile[]
+}
+
 let syncing = false
 
-const buildSession = (raw: RawAssistantConversation): Session | null => {
-  if (typeof raw.id !== 'string' || raw.id.length === 0) {return null}
+const dataUrlToBlob = (dataUrl: string): Blob | null => {
+  const match = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(dataUrl)
+  if (!match) {
+    return null
+  }
+  const mimeType = match[1] || 'image/jpeg'
+  const isBase64 = Boolean(match[2])
+  const payload = match[3]
+  try {
+    if (!isBase64) {
+      return new Blob([decodeURIComponent(payload)], { type: mimeType })
+    }
+    const binary = atob(payload)
+    const bytes = new Uint8Array(binary.length)
+    for (let index = 0; index < binary.length; index++) {
+      bytes[index] = binary.charCodeAt(index)
+    }
+    return new Blob([bytes], { type: mimeType })
+  } catch {
+    return null
+  }
+}
+
+const buildSession = (
+  raw: RawAssistantConversation,
+  bridge: ConversationBridge
+): BuiltSession | null => {
+  if (typeof raw.id !== 'string' || raw.id.length === 0) {
+    return null
+  }
+  const conversationId = raw.id
   const createdAt = Number.isFinite(raw.createdAt) ? Number(raw.createdAt) : Date.now()
   let updatedAt = Number.isFinite(raw.updatedAt) ? Number(raw.updatedAt) : createdAt
   let lastTime = createdAt
   const messages: Array<UserMessage | AssistantMessage> = []
+  const files: StoredFile[] = []
   const rawMessages = Array.isArray(raw.messages) ? raw.messages : []
   for (const message of rawMessages) {
     const text = typeof message.text === 'string' ? message.text.trim() : ''
-    if (!text) {continue}
-    const time = Math.max(lastTime, Number.isFinite(message.createdAt) ? Number(message.createdAt) : lastTime)
+    if (!text) {
+      continue
+    }
+    const time = Math.max(
+      lastTime,
+      Number.isFinite(message.createdAt) ? Number(message.createdAt) : lastTime
+    )
     lastTime = time
     if (message.role === 'user') {
+      const attachments: FileAttachment[] = []
+      const messageId = typeof message.id === 'string' ? message.id : ''
+      if (
+        messageId &&
+        message.imageFile &&
+        typeof bridge.getConversationImage === 'function'
+      ) {
+        const dataUrl = bridge.getConversationImage(conversationId, messageId)
+        const blob = dataUrl ? dataUrlToBlob(dataUrl) : null
+        if (blob) {
+          const fileId = `assistant-file-${conversationId}-${messageId}`
+          files.push({ id: fileId, blob })
+          attachments.push({
+            id: fileId,
+            serverId: fileId,
+            imageSizeChecked: true,
+            name: `screenshot-${time}.jpg`,
+            size: blob.size,
+            isImage: true,
+            mimeType: blob.type || 'image/jpeg',
+          })
+        }
+      }
       messages.push({
         id: createId(),
         role: 'user',
         content: text,
-        files: [],
+        files: attachments,
         createdAt: time,
       })
     } else {
@@ -85,38 +156,53 @@ const buildSession = (raw: RawAssistantConversation): Session | null => {
     (firstUser ? firstUser.content.replace(/\s+/g, ' ').trim().slice(0, 30) : '') ||
     `悬浮助手 ${new Date(createdAt).toLocaleString()}`
   return {
-    id: `assistant-${raw.id}`,
-    title: title.slice(0, 60),
-    createdAt,
-    updatedAt,
-    messages,
+    session: {
+      id: `assistant-${conversationId}`,
+      title: title.slice(0, 60),
+      createdAt,
+      updatedAt,
+      messages,
+    },
+    files,
   }
 }
 
 /**
  * 把安卓原生悬浮助手保存的会话记录同步到 chat-demo 会话列表。
- * 一次助手启动到停止为一条会话，保存用户提问、AI 回答与失败提示。
+ * 一次助手启动到停止为一条会话，保存用户提问、AI 回答与提问截图。
  */
 export const syncAssistantConversations = async (): Promise<void> => {
-  if (syncing) {return}
+  if (syncing) {
+    return
+  }
   const bridge = typeof window === 'undefined' ? undefined : window.ChatDemoAssistant
-  if (!bridge || typeof bridge.getPendingConversations !== 'function') {return}
+  if (!bridge || typeof bridge.getPendingConversations !== 'function') {
+    return
+  }
   const state = useChatStore.getState()
-  if (!state.ready || state.importingHistory) {return}
+  if (!state.ready || state.importingHistory) {
+    return
+  }
   syncing = true
   try {
     const raw = bridge.getPendingConversations()
-    if (!raw) {return}
+    if (!raw) {
+      return
+    }
     let parsed: unknown
     try {
       parsed = JSON.parse(raw)
     } catch {
       return
     }
-    if (!Array.isArray(parsed) || parsed.length === 0) {return}
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      return
+    }
     const acknowledged: string[] = []
     for (const item of parsed as RawAssistantConversation[]) {
-      if (!item || typeof item.id !== 'string') {continue}
+      if (!item || typeof item.id !== 'string') {
+        continue
+      }
       const sessionId = `assistant-${item.id}`
       if (useChatStore.getState().sessions.some((session) => session.id === sessionId)) {
         acknowledged.push(item.id)
@@ -127,10 +213,13 @@ export const syncAssistantConversations = async (): Promise<void> => {
         acknowledged.push(item.id)
         continue
       }
-      const session = buildSession(item)
-      if (!session) {continue}
+      const built = buildSession(item, bridge)
+      if (!built) {
+        continue
+      }
+      const { session, files } = built
       try {
-        await db.saveSession(session)
+        await db.saveSession(session, files)
       } catch (error) {
         db.reportStorageError('save assistant session')(error)
         continue

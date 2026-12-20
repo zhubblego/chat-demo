@@ -75,8 +75,10 @@ class AssistantService : Service() {
             override fun onEditorSubmit(payload: String) = handleEditorSubmit(payload)
 
             override fun onEditorCancel() {
+                AssistantLogger.info("AssistantService", "editor cancelled")
                 editorFrame = null
                 publishState(phase = "ready", message = "已取消标注")
+                overlay?.setStatus("已取消标注", 1500)
             }
 
             override fun onAiAnnotationsCleared() {
@@ -300,6 +302,7 @@ class AssistantService : Service() {
                             currentFrame = frame
                             humanAnnotationsJson = "[]"
                             publishState(phase = "annotating", message = "请在截图上标注")
+                            overlay?.setStatus(null)
                             overlay?.openEditor(
                                 imageDataUrl = bitmapToDataUrl(frame.bitmap, 86),
                                 frameMetaJson = frame.meta.toJson().toString(),
@@ -363,7 +366,8 @@ class AssistantService : Service() {
                 160,
             )}",
         )
-        AssistantConversationStore.appendMessage(this, conversationId, "user", question.trim())
+        val userMessageId =
+            AssistantConversationStore.appendMessage(this, conversationId, "user", question.trim())
         if (aiConfig == null) {
             AssistantLogger.warn("AssistantService", "question blocked: no AI config")
             val text = "请先在模型设置中配置可用的多模态 AI 模型"
@@ -385,8 +389,13 @@ class AssistantService : Service() {
         publishState(phase = "analyzing", message = "正在分析…")
         overlay?.setStatus("正在分析…")
 
+        var screenshotAttached = false
         val ask: (CapturedFrame) -> Unit = { frame ->
             currentFrame = frame
+            if (!screenshotAttached && userMessageId != null) {
+                screenshotAttached = true
+                AssistantConversationStore.attachImage(this, conversationId, userMessageId, frame.bitmap)
+            }
             val engine = aiEngine
             if (engine == null) {
                 isAnalyzing = false
@@ -537,6 +546,7 @@ class AssistantService : Service() {
         hasAiAnnotations = false
         overlay?.clearAiOverlay()
         publishState(phase = phase, message = "屏幕方向已变化，已清除标注")
+        overlay?.setStatus("屏幕方向已变化，已清除标注", 2500)
         overlay?.setStatus("屏幕方向已变化，已清除标注", 2500)
         overlay?.reassertControls()
     }

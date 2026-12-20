@@ -290,6 +290,12 @@
       layoutEditor()
       renderEditor()
     })
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', function () {
+        layoutEditor()
+        renderEditor()
+      })
+    }
     window.annotationEditor = {
       reload: function () {
         reloadEditor()
@@ -316,6 +322,7 @@
     if (questionInput) {
       questionInput.value = data.question || ''
     }
+    setTool('select')
     state.frameMeta = data.frameMeta || null
     if (!data.imageDataUrl) {
       renderEditor()
@@ -354,8 +361,7 @@
       (state.frameMeta && state.frameMeta.imageHeight) ||
       (state.image && state.image.naturalHeight) ||
       height
-    var padding = 12
-    var scale = Math.min((width - padding * 2) / frameW, (height - padding * 2) / frameH)
+    var scale = Math.min(width / frameW, height / frameH)
     scale = Math.max(0.01, scale)
     var drawW = frameW * scale
     var drawH = frameH * scale
@@ -659,6 +665,10 @@
     document.querySelectorAll('#tool-row [data-tool]').forEach(function (button) {
       button.classList.toggle('active', button.getAttribute('data-tool') === tool)
     })
+    var textRow = document.getElementById('text-row')
+    if (textRow) {
+      textRow.classList.toggle('hidden', tool !== 'text')
+    }
     renderEditor()
   }
 

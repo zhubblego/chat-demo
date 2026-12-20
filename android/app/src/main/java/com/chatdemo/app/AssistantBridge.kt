@@ -80,6 +80,10 @@ class AssistantBridge(
         AssistantConversationStore.acknowledge(activity, idsJson)
     }
 
+    @JavascriptInterface
+    fun getConversationImage(conversationId: String, messageId: String): String? =
+        AssistantConversationStore.imageDataUrl(activity, conversationId, messageId)
+
     companion object {
         @JvmStatic
         fun publishError(message: String?) {

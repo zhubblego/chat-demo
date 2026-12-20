@@ -29,70 +29,51 @@ body {
 #editor {
   position: fixed;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  background: #ffffff;
+  background: #000000;
 }
 
-.editor-header {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-sizing: border-box;
-  height: calc(52px + env(safe-area-inset-top));
-  padding: env(safe-area-inset-top) 12px 0;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+.stage-wrap {
+  position: fixed;
+  inset: 0;
+  background: #000000;
 }
 
-.editor-title {
-  text-align: center;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.btn {
-  min-height: 46px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.btn.ghost {
-  border-color: rgba(0, 0, 0, 0.1);
-  background: transparent;
-  color: #0f1115;
-}
-
-.btn.primary {
-  background: #3964fe;
-  color: #ffffff;
-}
-
-.btn:disabled {
-  opacity: 0.45;
+#stage {
+  width: 100%;
+  height: 100%;
 }
 
 .tool-row {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 8px);
+  right: 8px;
+  left: 8px;
+  z-index: 10;
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-shrink: 0;
-  padding: 8px 10px 4px;
+  box-sizing: border-box;
+  padding: 6px 8px;
   overflow-x: auto;
+  border: 0.5px solid rgba(0, 0, 0, 0.1);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  scrollbar-width: none;
+}
+
+.tool-row::-webkit-scrollbar {
+  display: none;
 }
 
 .tool-divider {
   flex-shrink: 0;
   width: 1px;
-  height: 20px;
+  height: 18px;
   margin: 0 2px;
-  background: rgba(0, 0, 0, 0.1);
+  background: rgba(0, 0, 0, 0.12);
 }
 
 .tool {
@@ -101,11 +82,12 @@ body {
   padding: 0 10px;
   border: 1px solid rgba(0, 0, 0, 0.1);
   border-radius: 999px;
-  background: transparent;
+  background: rgba(255, 255, 255, 0.8);
   color: #0f1115;
   font: inherit;
   font-size: 12px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .tool.active {
@@ -118,14 +100,28 @@ body {
   color: #ec1313;
 }
 
-.text-row,
-.question-row {
-  flex-shrink: 0;
-  padding: 4px 10px;
+.editor-dock {
+  position: fixed;
+  right: 8px;
+  bottom: calc(env(safe-area-inset-bottom) + 8px);
+  left: 8px;
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 0.5px solid rgba(0, 0, 0, 0.1);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
+.text-row,
 .question-row {
-  padding-top: 6px;
+  padding: 0;
 }
 
 .text-row input,
@@ -137,7 +133,7 @@ body {
   border: 0.5px solid rgba(0, 0, 0, 0.16);
   border-radius: 8px;
   outline: none;
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.95);
   color: #0f1115;
   font: inherit;
   font-size: 13px;
@@ -148,40 +144,37 @@ body {
   border-color: #3964fe;
 }
 
-.stage-wrap {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  margin: 4px 0;
-  background: #111111;
-}
-
-#stage {
-  width: 100%;
-  height: 100%;
-}
-
-.editor-hint {
-  flex-shrink: 0;
-  padding: 2px 12px 4px;
-  color: #81858c;
-  font-size: 11px;
-  text-align: center;
-}
-
 .editor-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  flex-shrink: 0;
-  padding: 6px 12px calc(56px + env(safe-area-inset-bottom));
-  background: #ffffff;
+  gap: 8px;
 }
 
-.editor-actions .btn {
-  width: 100%;
-  padding: 0 16px;
-  font-size: 15px;
+.btn {
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn.ghost {
+  border-color: rgba(0, 0, 0, 0.1);
+  background: rgba(255, 255, 255, 0.75);
+  color: #0f1115;
+}
+
+.btn.primary {
+  background: #3964fe;
+  color: #ffffff;
+}
+
+.btn:disabled {
+  opacity: 0.45;
 }
 
 #overlay {

@@ -27,6 +27,8 @@ import { closeAssistantPage, useAssistantPage } from '../components/assistant/as
 import { LogsPage } from '../components/logs/LogsPage.js'
 import { closeLogsPage, useLogsPage } from '../components/logs/logsPageState.js'
 import { syncAssistantConversations } from '../services/chat/assistantSync.js'
+import { ImageViewer } from '../components/base/ImageViewer.js'
+import { closeImageViewer, useImageViewer } from '../components/base/imageViewerState.js'
 import { Toast } from '../components/base/Toast.js'
 import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
@@ -112,6 +114,10 @@ export const App = () => {
   // 安卓左边缘返回手势/返回键：对话页回到会话首屏，首屏则交还系统最小化
   useEffect(() => {
     const handleBack = () => {
+      if (useImageViewer.getState().image) {
+        closeImageViewer()
+        return true
+      }
       if (useSettingsDialog.getState().open) {
         backSettings()
         return true
@@ -245,6 +251,7 @@ export const App = () => {
         <LogsPage />
         <SettingsDialog />
       </div>
+      <ImageViewer />
       <Toast />
     </>
   )
