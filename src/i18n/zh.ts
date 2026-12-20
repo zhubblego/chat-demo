@@ -12,6 +12,7 @@ export const zh = {
   historySearchClear: '清除搜索',
   historyNoResults: '没有匹配的会话',
   newChatAction: '新建对话',
+  backToSessions: '返回会话列表',
   untitledChat: '新对话',
   sessionLoading: '正在加载对话...',
   sessionListLoadFailed: '对话列表加载失败，请重试',

@@ -1,13 +1,22 @@
+import { useTranslate } from '../../i18n/index.js'
+import { IconArrowLeftOutline16 } from '../base/icons.js'
 import styles from './MobileHeader.module.css'
 
-/** 移动端顶栏：会话页显示标题；菜单和新建对话在左侧工具条中 */
-export const MobileHeader = ({ title }: { title?: string }) => {
-  if (title === undefined) {
-    return null
-  }
+/** 对话页顶栏：左侧返回按钮，中间标题 */
+export const MobileHeader = ({ title, onBack }: { title: string; onBack: () => void }) => {
+  const t = useTranslate()
   return (
-    <div className={styles.header}>
-      <div className={styles.title}>{title}</div>
-    </div>
+    <header className={styles.header}>
+      <button
+        type="button"
+        className={styles.backButton}
+        aria-label={t('backToSessions')}
+        onClick={onBack}
+      >
+        <IconArrowLeftOutline16 />
+      </button>
+      <h1 className={styles.title}>{title}</h1>
+      <span className={styles.spacer} aria-hidden="true" />
+    </header>
   )
 }

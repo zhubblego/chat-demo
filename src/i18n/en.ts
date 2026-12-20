@@ -14,6 +14,7 @@ export const en = {
   historySearchClear: 'Clear search',
   historyNoResults: 'No matching chats',
   newChatAction: 'New chat',
+  backToSessions: 'Back to chats',
   untitledChat: 'New chat',
   sessionLoading: 'Loading chats...',
   sessionListLoadFailed: 'Unable to load the chat list. Please try again.',

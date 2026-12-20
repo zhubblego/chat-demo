@@ -158,7 +158,7 @@ export const App = () => {
               <HistoryView onClose={closeHistory} />
             ) : !ready || (activeId !== null && !session) ? (
               <div className={styles.loadingView}>
-                {isMobile ? <MobileHeader /> : null}
+                <MobileHeader title={t('sessionLoading')} onBack={openHistory} />
                 <div className={styles.loadingState} role="status" aria-live="polite">
                   <span>
                     {(!ready ? initError : sessionLoadError)

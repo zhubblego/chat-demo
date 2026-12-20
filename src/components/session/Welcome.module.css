@@ -2,17 +2,20 @@
   position: absolute;
   inset: 0;
   display: flex;
+  flex-direction: column;
 }
 
 .welcome {
   display: flex;
+  flex: 1;
+  min-height: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
   width: 100%;
   max-width: var(--message-list-max-width);
-  margin: auto;
+  margin: 0 auto;
   padding: 0 32px 64px;
 }
 
@@ -37,10 +40,6 @@
 }
 
 @media not all and (min-width: 768px) {
-  .container {
-    flex-direction: column;
-  }
-
   .welcome {
     flex: 1;
     min-height: 0;

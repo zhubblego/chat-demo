@@ -9,6 +9,15 @@ export const IconCheckOutline16 = () => (
   </svg>
 )
 
+export const IconArrowLeftOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M6.46967 2.46967C6.76256 2.17678 7.23744 2.17678 7.53033 2.46967C7.82322 2.76256 7.82322 3.23744 7.53033 3.53033L4.06066 7H13.5C13.9142 7 14.25 7.33579 14.25 7.75C14.25 8.16421 13.9142 8.5 13.5 8.5H4.06066L7.53033 11.9697C7.82322 12.2626 7.82322 12.7374 7.53033 13.0303C7.23744 13.3232 6.76256 13.3232 6.46967 13.0303L1.71967 8.28033C1.42678 7.98744 1.42678 7.51256 1.71967 7.21967L6.46967 2.46967Z"
+      fill="currentColor"
+    />
+  </svg>
+)
+
 export const IconChevronDownOutline14 = () => (
   <svg width={14} height={14} viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path

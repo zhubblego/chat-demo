@@ -1,6 +1,7 @@
 import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
 import { ChatInput } from '../chatInput/ChatInput.js'
+import { openHistory } from '../sider/historyPanelState.js'
 import { MobileHeader } from './MobileHeader.js'
 import styles from './Welcome.module.css'
 
@@ -10,7 +11,7 @@ export const Welcome = () => {
   const isMobile = useIsMobile()
   return (
     <div className={styles.container}>
-      {isMobile ? <MobileHeader /> : null}
+      <MobileHeader title={t('untitledChat')} onBack={openHistory} />
       <div className={styles.welcome}>
         <div className={styles.greeting}>{t('welcomeMessageChat250808')}</div>
         <ChatInput sessionId={null} />

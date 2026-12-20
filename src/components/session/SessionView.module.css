@@ -5,26 +5,6 @@
   flex-direction: column;
 }
 
-.header {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  height: 60px;
-  padding: 12px 18px 0;
-  box-sizing: border-box;
-  background: var(--dsw-alias-bg-base);
-}
-
-.title {
-  max-width: 480px;
-  padding: 8px 12px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font: var(--dsw-font-s-strong-14);
-  color: var(--dsw-alias-label-primary);
-}
-
 .inputContainer {
   position: sticky;
   bottom: 0;
