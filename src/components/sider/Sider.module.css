@@ -227,23 +227,11 @@
   }
 }
 
-.historyHeaderText {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.historyTitle {
   min-width: 0;
-}
-
-.historyBrand {
   overflow: hidden;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--dsw-alias-label-tertiary);
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.historyTitle {
   font-size: 16px;
   line-height: 22px;
   font-weight: 600;

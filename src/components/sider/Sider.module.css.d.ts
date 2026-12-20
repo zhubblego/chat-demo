@@ -16,8 +16,6 @@ declare const styles: {
   readonly historyView: string
   readonly historyHeader: string
   readonly historyNewChat: string
-  readonly historyHeaderText: string
-  readonly historyBrand: string
   readonly historyTitle: string
   readonly historySearch: string
   readonly historySearchField: string

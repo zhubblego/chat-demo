@@ -56,10 +56,7 @@ export const HistoryView = ({ onClose }: { onClose: () => void }) => {
   return (
     <section className={styles.historyView} aria-label={t('historyTitle')}>
       <div className={styles.historyHeader}>
-        <div className={styles.historyHeaderText}>
-          <span className={styles.historyBrand}>{t('appName')}</span>
-          <span className={styles.historyTitle}>{t('historyTitle')}</span>
-        </div>
+        <span className={styles.historyTitle}>{t('historyTitle')}</span>
         <button
           type="button"
           className={styles.historyNewChat}
