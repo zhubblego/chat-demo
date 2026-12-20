@@ -6,6 +6,8 @@ export const en = {
   expandSiderbarButton: 'Open sidebar',
   collapseSiderbarButton: 'Close sidebar',
   newChat: 'New chat',
+  toolbarChat: 'Chat',
+  sidebarToolbar: 'Sidebar toolbar',
   untitledChat: 'New chat',
   sessionLoading: 'Loading chats...',
   sessionListLoadFailed: 'Unable to load the chat list. Please try again.',

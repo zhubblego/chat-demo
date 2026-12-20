@@ -4,6 +4,8 @@ export const zh = {
   expandSiderbarButton: '打开边栏',
   collapseSiderbarButton: '收起边栏',
   newChat: '开启新对话',
+  toolbarChat: '对话',
+  sidebarToolbar: '侧边工具条',
   untitledChat: '新对话',
   sessionLoading: '正在加载对话...',
   sessionListLoadFailed: '对话列表加载失败，请重试',

@@ -12,8 +12,13 @@ declare const styles: {
   readonly "settings": string;
   readonly "settingsIcon": string;
   readonly "settingsLabel": string;
-  readonly "collapsed": string;
-  readonly "collapsedGroup": string;
+  readonly "toolbar": string;
+  readonly "toolbarTop": string;
+  readonly "toolbarBottom": string;
+  readonly "toolbarButton": string;
+  readonly "toolbarIcon": string;
+  readonly "toolbarLabel": string;
+  readonly "toolbarToggle": string;
   readonly "drawer": string;
   readonly "drawerMask": string;
   readonly "mobile": string;
