@@ -55,6 +55,7 @@ data class FrameMeta(
     val rotation: Int,
     val densityDpi: Int,
     val captureSessionId: String,
+    val edgeScore: Double = 0.0,
 ) {
     fun toJson(): JSONObject =
         JSONObject()
@@ -67,6 +68,7 @@ data class FrameMeta(
             .put("rotation", rotation)
             .put("densityDpi", densityDpi)
             .put("captureSessionId", captureSessionId)
+            .put("edgeScore", edgeScore)
 }
 
 data class CapturedFrame(
@@ -440,6 +442,8 @@ class ScreenCaptureManager(
                 AssistantLogger.warn("Capture", "captured frame is black (secure or hidden content)")
                 CaptureResult.SecureOrBlackFrame
             } else {
+                val sharpness = sharpnessScore(bitmap)
+                val edges = edgeScore(bitmap)
                 val meta =
                     FrameMeta(
                         frameId =
@@ -452,10 +456,15 @@ class ScreenCaptureManager(
                         rotation = rotation,
                         densityDpi = densityDpi,
                         captureSessionId = sessionId,
+                        edgeScore = edges,
                     )
                 AssistantLogger.info(
                     "Capture",
-                    "frame ${meta.frameId} ${meta.imageWidth}x${meta.imageHeight} rotation=${meta.rotation} sharpness=${String.format(Locale.US, "%.1f", sharpnessScore(bitmap))}",
+                    "frame ${meta.frameId} ${meta.imageWidth}x${meta.imageHeight} rotation=${meta.rotation} sharpness=${String.format(
+                        Locale.US,
+                        "%.1f",
+                        sharpness,
+                    )} edges=${String.format(Locale.US, "%.2f", edges)}",
                 )
                 CaptureResult.Success(CapturedFrame(bitmap, meta))
             }
@@ -490,6 +499,34 @@ class ScreenCaptureManager(
             y += stepY
         }
         return if (count == 0) 0.0 else total / count
+    }
+
+    /** 相邻像素强边缘占比（百分比），用于判断截图是否被明显模糊 */
+    private fun edgeScore(bitmap: Bitmap): Double {
+        val width = bitmap.width
+        val height = bitmap.height
+        if (width < 3 || height < 3) return 0.0
+        val stepX = (width / 270).coerceAtLeast(1)
+        val stepY = (height / 600).coerceAtLeast(1)
+        var edges = 0
+        var count = 0
+        var y = 0
+        while (y + stepY < height) {
+            var x = 0
+            while (x + stepX < width) {
+                val p = bitmap.getPixel(x, y)
+                val right = bitmap.getPixel(x + 1, y)
+                val down = bitmap.getPixel(x, y + 1)
+                val l = Color.red(p) * 0.299 + Color.green(p) * 0.587 + Color.blue(p) * 0.114
+                val lr = Color.red(right) * 0.299 + Color.green(right) * 0.587 + Color.blue(right) * 0.114
+                val ld = Color.red(down) * 0.299 + Color.green(down) * 0.587 + Color.blue(down) * 0.114
+                if (kotlin.math.abs(l - lr) + kotlin.math.abs(l - ld) > 100) edges += 1
+                count += 1
+                x += stepX
+            }
+            y += stepY
+        }
+        return if (count == 0) 0.0 else 100.0 * edges / count
     }
 
     private fun isBlackFrame(bitmap: Bitmap): Boolean {

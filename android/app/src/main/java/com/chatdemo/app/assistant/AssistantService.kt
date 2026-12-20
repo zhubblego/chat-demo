@@ -496,26 +496,69 @@ class AssistantService : Service() {
         }
     }
 
-    private fun captureCleanFrame(callback: (CaptureResult) -> Unit) {
+    private fun captureCleanFrame(
+        attempt: Int = 0,
+        bestFrame: CapturedFrame? = null,
+        callback: (CaptureResult) -> Unit,
+    ) {
         val controller = overlay
         val manager = captureManager
         if (controller == null || manager == null || !manager.isActive) {
             callback(CaptureResult.PermissionLost)
             return
         }
-        controller.hideAllForCapture()
+        if (attempt == 0) {
+            controller.hideAllForCapture()
+        }
         val hideTime = System.nanoTime()
+        val delayMs = if (attempt == 0) 120L else 0L
         mainHandler.postDelayed(
             {
-                if (!running) return@postDelayed
+                if (!running) {
+                    controller.restoreAfterCapture()
+                    return@postDelayed
+                }
                 manager.captureFrameAfter(hideTime, 2800) { result ->
                     mainHandler.post {
-                        controller.restoreAfterCapture()
-                        callback(result)
+                        if (!running) {
+                            controller.restoreAfterCapture()
+                            return@post
+                        }
+                        if (result is CaptureResult.Success) {
+                            val current = result.frame
+                            val chosen =
+                                if (bestFrame != null && bestFrame.meta.edgeScore >= current.meta.edgeScore) {
+                                    bestFrame
+                                } else {
+                                    current
+                                }
+                            if (attempt == 0 && chosen.meta.edgeScore < BLUR_EDGE_THRESHOLD) {
+                                AssistantLogger.warn(
+                                    "AssistantService",
+                                    "capture looks blurry edges=${chosen.meta.edgeScore}, retrying after 350ms",
+                                )
+                                mainHandler.postDelayed(
+                                    {
+                                        if (running) {
+                                            captureCleanFrame(1, chosen, callback)
+                                        } else {
+                                            controller.restoreAfterCapture()
+                                        }
+                                    },
+                                    350,
+                                )
+                                return@post
+                            }
+                            controller.restoreAfterCapture()
+                            callback(CaptureResult.Success(chosen))
+                        } else {
+                            controller.restoreAfterCapture()
+                            callback(result)
+                        }
                     }
                 }
             },
-            120,
+            delayMs,
         )
     }
 
@@ -735,6 +778,7 @@ class AssistantService : Service() {
 
     companion object {
         private const val TAG = "AssistantService"
+        private const val BLUR_EDGE_THRESHOLD = 0.30
         const val ACTION_START = "com.chatdemo.app.assistant.action.START"
         const val ACTION_STOP = "com.chatdemo.app.assistant.action.STOP"
         const val EXTRA_RESULT_CODE = "result_code"

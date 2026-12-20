@@ -168,7 +168,9 @@ class AiEngine(
         val cleanDataUrl = if (tiles.isEmpty()) ScreenCaptureManager.bitmapToJpegDataUrl(cleanBitmap) else ""
         AssistantLogger.info(
             "AI",
-            "clean image original=${cleanBitmap.width}x${cleanBitmap.height} tiles=${tiles.size} fullChars=${cleanDataUrl.length} tileChars=${tiles.joinToString(",") { it.dataUrl.length.toString() }}",
+            "clean image original=${cleanBitmap.width}x${cleanBitmap.height} tiles=${tiles.size} fullChars=${cleanDataUrl.length} tileChars=${tiles.joinToString(
+                ",",
+            ) { it.dataUrl.length.toString() }}",
         )
         val humanJson = humanAnnotationsJson?.trim().orEmpty().ifEmpty { "[]" }
         val userPrompt =
@@ -191,7 +193,9 @@ class AiEngine(
                     if (!annotatedDataUrl.isNullOrBlank()) {
                         append("\n最后一张图片是带人工标注的完整截图，用于确认人工标注的位置。")
                     }
-                    append("\n返回 annotations 的坐标规则：如果标注来自某张局部图，请在标注对象中增加 \"tile\": 局部图序号（从 0 开始），x/y/w/h 使用该局部图内部的 0~1 坐标，不要换算到完整图；如果标注来自完整图，则省略 tile 并使用完整图 0~1 坐标。")
+                    append(
+                        "\n返回 annotations 的坐标规则：如果标注来自某张局部图，请在标注对象中增加 \"tile\": 局部图序号（从 0 开始），x/y/w/h 使用该局部图内部的 0~1 坐标，不要换算到完整图；如果标注来自完整图，则省略 tile 并使用完整图 0~1 坐标。",
+                    )
                 } else if (humanJson != "[]") {
                     append("\n\n用户的人工标注（坐标相对于截图左上角，已归一化到 0~1）：")
                     append(humanJson)
@@ -379,10 +383,10 @@ class AiEngine(
             val coordWidth = tile?.tileWidth ?: imageWidth
             val coordHeight = tile?.tileHeight ?: imageHeight
             val scale = detectScale(JSONArray().put(src), coordWidth, coordHeight)
-            fun mapY(value: Double): Double =
-                if (tile == null) value else (tile.offsetY + value * tile.heightFraction).coerceIn(0.0, 1.0)
-            fun mapHeight(value: Double): Double =
-                if (tile == null) value else (value * tile.heightFraction).coerceIn(0.0, 1.0)
+
+            fun mapY(value: Double): Double = if (tile == null) value else (tile.offsetY + value * tile.heightFraction).coerceIn(0.0, 1.0)
+
+            fun mapHeight(value: Double): Double = if (tile == null) value else (value * tile.heightFraction).coerceIn(0.0, 1.0)
             val rawType = src.optString("type").trim().lowercase()
             val type =
                 when (rawType) {
