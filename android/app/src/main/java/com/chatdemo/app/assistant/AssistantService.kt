@@ -47,6 +47,7 @@ class AssistantService : Service() {
     private var foregroundStarted = false
     private var phase = "idle"
     private var message = ""
+    private var conversationId: String? = null
 
     private val overlayCallbacks =
         object : AssistantOverlayController.Callbacks {
@@ -126,6 +127,7 @@ class AssistantService : Service() {
         super.onCreate()
         AssistantLogger.init(applicationContext)
         AssistantLogger.info("AssistantService", "onCreate")
+        AssistantConversationStore.finalizeOpenConversations(applicationContext)
         ensureChannel()
     }
 
@@ -220,6 +222,7 @@ class AssistantService : Service() {
         speechOutput = SpeechOutputManager(this, parsed.tts, parsed.ttsVoice)
         voiceInput = VoiceInputManager(this, parsed.asr, voiceListener)
         aiEngine = AiEngine(parsed.ai)
+        conversationId = AssistantConversationStore.startConversation(this)
         phase = "ready"
         message = "就绪"
         publishState(phase = "ready", message = "就绪")
@@ -360,9 +363,16 @@ class AssistantService : Service() {
                 160,
             )}",
         )
+        AssistantConversationStore.appendMessage(this, conversationId, "user", question.trim())
         if (aiConfig == null) {
             AssistantLogger.warn("AssistantService", "question blocked: no AI config")
             val text = "请先在模型设置中配置可用的多模态 AI 模型"
+            AssistantConversationStore.appendMessage(
+                this,
+                conversationId,
+                "assistant",
+                "（AI 请求失败：$text）",
+            )
             publishState(phase = "ready", message = text, errorMessage = text)
             overlay?.setStatus(text, 3500)
             return
@@ -397,6 +407,13 @@ class AssistantService : Service() {
                                     "AssistantService",
                                     "AI success answerLength=${aiResult.answer.length} annotations=${aiResult.annotationsJson.length}",
                                 )
+                                AssistantConversationStore.appendMessage(
+                                    this,
+                                    conversationId,
+                                    "assistant",
+                                    aiResult.answer,
+                                    aiConfig.model,
+                                )
                                 hasAiAnnotations = aiResult.annotationsJson != "[]"
                                 publishState(phase = "ready", message = "回答已生成")
                                 overlay?.setStatus("回答已生成", 2000)
@@ -407,12 +424,19 @@ class AssistantService : Service() {
                                 )
                                 if (!muted) {
                                     speechOutput?.speak(aiResult.answer) { error ->
+                                        AssistantLogger.warn("AssistantService", "TTS error: $error")
                                         overlay?.setStatus(error, 3000)
                                     }
                                 }
                             }.onFailure { error ->
                                 val text = error.message ?: "AI 请求失败"
                                 AssistantLogger.error("AssistantService", "AI failure: $text")
+                                AssistantConversationStore.appendMessage(
+                                    this,
+                                    conversationId,
+                                    "assistant",
+                                    "（AI 请求失败：$text）",
+                                )
                                 publishState(phase = "ready", message = text, errorMessage = text)
                                 overlay?.setStatus(text, 4000)
                             }
@@ -436,6 +460,12 @@ class AssistantService : Service() {
                         isAnalyzing = false
                         val text = captureErrorMessage(result)
                         AssistantLogger.warn("AssistantService", "clean capture failed: $text")
+                        AssistantConversationStore.appendMessage(
+                            this,
+                            conversationId,
+                            "assistant",
+                            "（截图失败：$text）",
+                        )
                         publishState(phase = "ready", message = text, errorMessage = text)
                         overlay?.setStatus(text, 3500)
                     }
@@ -579,6 +609,8 @@ class AssistantService : Service() {
     }
 
     private fun cleanup() {
+        AssistantConversationStore.closeConversation(this, conversationId)
+        conversationId = null
         cancelCurrentAi()
         try {
             voiceInput?.shutdown()

@@ -6,6 +6,7 @@ import android.os.Build
 import android.provider.Settings
 import android.webkit.JavascriptInterface
 import androidx.core.content.ContextCompat
+import com.chatdemo.app.assistant.AssistantConversationStore
 import com.chatdemo.app.assistant.AssistantLogger
 import com.chatdemo.app.assistant.AssistantStatusBus
 import org.json.JSONObject
@@ -64,6 +65,19 @@ class AssistantBridge(
     @JavascriptInterface
     fun stopAssistant() {
         activity.runOnUiThread { activity.stopAssistantService() }
+    }
+
+    @JavascriptInterface
+    fun getPendingConversations(): String {
+        if (!AssistantStatusBus.snapshot().running) {
+            AssistantConversationStore.finalizeOpenConversations(activity)
+        }
+        return AssistantConversationStore.pendingJson(activity)
+    }
+
+    @JavascriptInterface
+    fun ackConversations(idsJson: String) {
+        AssistantConversationStore.acknowledge(activity, idsJson)
     }
 
     companion object {

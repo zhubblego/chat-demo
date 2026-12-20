@@ -153,6 +153,7 @@ class VoiceInputManager(
                     AudioFormat.ENCODING_PCM_16BIT,
                 )
             if (minBuffer <= 0) {
+                AssistantLogger.error("ASR", "AudioRecord minBuffer=$minBuffer")
                 listener.onError("无法初始化麦克风")
                 return
             }
@@ -165,7 +166,9 @@ class VoiceInputManager(
                     maxOf(minBuffer * 2, 4096),
                 )
             if (record.state != AudioRecord.STATE_INITIALIZED) {
+                val state = record.state
                 record.release()
+                AssistantLogger.error("ASR", "AudioRecord init failed state=$state")
                 listener.onError("无法初始化麦克风")
                 return
             }
@@ -206,6 +209,7 @@ class VoiceInputManager(
             recordThread?.start()
             listener.onPartial("")
         } catch (t: Throwable) {
+            AssistantLogger.error("ASR", "microphone start failed", t)
             listener.onError("麦克风启动失败：${t.message ?: t.javaClass.simpleName}")
         }
     }
@@ -439,6 +443,7 @@ class VoiceInputManager(
             recognizer.startListening(intent)
         } catch (t: Throwable) {
             systemListening = false
+            AssistantLogger.error("ASR", "system SpeechRecognizer start failed", t)
             listener.onError("系统语音识别启动失败：${t.message ?: t.javaClass.simpleName}")
         }
     }
@@ -486,6 +491,7 @@ class SpeechOutputManager(
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
+    private val playbackExecutor = Executors.newSingleThreadExecutor()
     private val client =
         OkHttpClient
             .Builder()
@@ -494,7 +500,7 @@ class SpeechOutputManager(
             .build()
     private val activeCall = AtomicReference<Call?>(null)
     private val generation = AtomicInteger(0)
-    private var audioTrack: AudioTrack? = null
+    @Volatile private var audioTrack: AudioTrack? = null
 
     @Volatile private var muted = false
     private var systemTts: TextToSpeech? = null
@@ -532,19 +538,28 @@ class SpeechOutputManager(
         val id = generation.incrementAndGet()
         AssistantLogger.info("TTS", "speak start mode=${config.kind} model=${config.model} length=${content.length}")
         if (useRemote) {
+            val remoteFailed: (String) -> Unit = { message ->
+                if (generation.get() == id) {
+                    AssistantLogger.warn("TTS", "remote tts failed, fallback system tts: $message")
+                    speakWithSystemTts(content) { fallbackError ->
+                        AssistantLogger.error("TTS", "system tts failed: $fallbackError")
+                        onError(fallbackError)
+                    }
+                }
+            }
             executor.execute {
                 try {
                     val pcm = fetchPcm(content, id)
                     if (generation.get() != id) return@execute
                     mainHandler.post {
                         if (generation.get() != id) return@post
-                        playPcm(pcm, onError)
+                        playPcm(pcm, id, remoteFailed)
                     }
                 } catch (t: Throwable) {
                     if (generation.get() != id) return@execute
                     val message = t.message?.trim().takeUnless { it.isNullOrEmpty() } ?: "语音播报失败"
                     AssistantLogger.error("TTS", "speak failed: $message", t)
-                    mainHandler.post { onError(message) }
+                    mainHandler.post { remoteFailed(message) }
                 }
             }
         } else {
@@ -635,10 +650,12 @@ class SpeechOutputManager(
                     }
                     val pcm = out.toByteArray()
                     if (pcm.isEmpty()) throw IllegalStateException("语音合成返回为空")
+                    AssistantLogger.info("TTS", "fetched pcm bytes=${pcm.size} model=$model")
                     return pcm
                 } else {
                     val pcm = response.body?.bytes() ?: throw IllegalStateException("语音合成返回为空")
                     if (pcm.isEmpty()) throw IllegalStateException("语音合成返回为空")
+                    AssistantLogger.info("TTS", "fetched pcm bytes=${pcm.size} endpoint=/v1/tools/tts")
                     return pcm
                 }
             }
@@ -649,52 +666,96 @@ class SpeechOutputManager(
 
     private fun playPcm(
         pcm: ByteArray,
+        id: Int,
         onError: (String) -> Unit,
     ) {
-        releaseAudioTrack()
-        try {
-            val shortBuffer =
-                ByteBuffer
-                    .wrap(pcm)
-                    .order(ByteOrder.LITTLE_ENDIAN)
-                    .asShortBuffer()
-            val samples = ShortArray(shortBuffer.remaining())
-            shortBuffer.get(samples)
-            val track =
-                AudioTrack
-                    .Builder()
-                    .setAudioAttributes(
-                        AudioAttributes
-                            .Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .build(),
-                    ).setAudioFormat(
-                        AudioFormat
-                            .Builder()
-                            .setSampleRate(VoiceInputManager.TTS_SAMPLE_RATE)
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build(),
-                    ).setBufferSizeInBytes(maxOf(samples.size * 2, 4096))
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .build()
-            if (track.state != AudioTrack.STATE_INITIALIZED) {
-                track.release()
-                throw IllegalStateException("音频播放初始化失败")
+        playbackExecutor.execute {
+            if (generation.get() != id) return@execute
+            var releaseTrack: AudioTrack? = null
+            try {
+                val minBuffer =
+                    AudioTrack.getMinBufferSize(
+                        VoiceInputManager.TTS_SAMPLE_RATE,
+                        AudioFormat.CHANNEL_OUT_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                    )
+                if (minBuffer <= 0) {
+                    throw IllegalStateException("音频播放初始化失败：minBuffer=$minBuffer")
+                }
+                val bufferSize = maxOf(minBuffer * 2, 8192)
+                val track =
+                    AudioTrack
+                        .Builder()
+                        .setAudioAttributes(
+                            AudioAttributes
+                                .Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build(),
+                        ).setAudioFormat(
+                            AudioFormat
+                                .Builder()
+                                .setSampleRate(VoiceInputManager.TTS_SAMPLE_RATE)
+                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                .build(),
+                        ).setBufferSizeInBytes(bufferSize)
+                        .setTransferMode(AudioTrack.MODE_STREAM)
+                        .build()
+                releaseTrack = track
+                if (track.state != AudioTrack.STATE_INITIALIZED) {
+                    val state = track.state
+                    throw IllegalStateException("音频播放初始化失败（state=$state）")
+                }
+                audioTrack = track
+                AssistantLogger.info(
+                    "TTS",
+                    "AudioTrack ready bytes=${pcm.size} sampleRate=${VoiceInputManager.TTS_SAMPLE_RATE} minBuffer=$minBuffer bufferSize=$bufferSize",
+                )
+                track.play()
+                var offset = 0
+                while (offset < pcm.size && generation.get() == id) {
+                    val chunk = minOf(4096, pcm.size - offset)
+                    val written = track.write(pcm, offset, chunk, AudioTrack.WRITE_BLOCKING)
+                    if (written < 0) {
+                        throw IllegalStateException("音频写入失败（$written）")
+                    }
+                    if (written == 0) break
+                    offset += written
+                }
+                if (generation.get() == id) {
+                    val totalFrames = pcm.size / 2
+                    var waited = 0
+                    while (generation.get() == id &&
+                        track.playbackHeadPosition < totalFrames &&
+                        waited < 60000
+                    ) {
+                        Thread.sleep(50)
+                        waited += 50
+                    }
+                    AssistantLogger.info(
+                        "TTS",
+                        "playback finished frames=${track.playbackHeadPosition}/$totalFrames",
+                    )
+                }
+            } catch (t: Throwable) {
+                if (generation.get() == id) {
+                    val message = t.message?.trim().takeUnless { it.isNullOrEmpty() } ?: "音频播放失败"
+                    AssistantLogger.error("TTS", "play failed: $message", t)
+                    mainHandler.post { onError(message) }
+                }
+            } finally {
+                val track = releaseTrack
+                if (audioTrack === track) audioTrack = null
+                try {
+                    track?.stop()
+                } catch (_: Throwable) {
+                }
+                try {
+                    track?.release()
+                } catch (_: Throwable) {
+                }
             }
-            track.write(samples, 0, samples.size)
-            audioTrack = track
-            track.play()
-            val durationMs = (samples.size * 1000L / VoiceInputManager.TTS_SAMPLE_RATE) + 300L
-            mainHandler.postDelayed(
-                {
-                    if (audioTrack === track) releaseAudioTrack()
-                },
-                durationMs,
-            )
-        } catch (t: Throwable) {
-            onError(t.message?.trim().takeUnless { it.isNullOrEmpty() } ?: "语音播报失败")
         }
     }
 
@@ -721,6 +782,7 @@ class SpeechOutputManager(
                     systemTtsReady = status == TextToSpeech.SUCCESS
                     systemTtsFailed = !systemTtsReady
                     if (systemTtsReady) {
+                        AssistantLogger.info("TTS", "system TextToSpeech ready")
                         val tts = systemTts
                         try {
                             val result = tts?.setLanguage(Locale.SIMPLIFIED_CHINESE)
@@ -740,6 +802,7 @@ class SpeechOutputManager(
                         }
                     } else {
                         pendingSystemText = null
+                        AssistantLogger.error("TTS", "system TextToSpeech init failed status=$status")
                         onError("系统语音播报不可用")
                     }
                 }
@@ -758,6 +821,7 @@ class SpeechOutputManager(
     fun shutdown() {
         stop()
         executor.shutdownNow()
+        playbackExecutor.shutdownNow()
         try {
             systemTts?.shutdown()
         } catch (_: Throwable) {

@@ -43,6 +43,8 @@ interface ChatDemoAssistantBridge {
   requestNotification(): void
   startAssistant(configJson: string): void
   stopAssistant(): void
+  getPendingConversations(): string
+  ackConversations(idsJson: string): void
 }
 
 interface ChatDemoLogBridge {

@@ -26,6 +26,7 @@ import { AssistantPage } from '../components/assistant/AssistantPage.js'
 import { closeAssistantPage, useAssistantPage } from '../components/assistant/assistantPageState.js'
 import { LogsPage } from '../components/logs/LogsPage.js'
 import { closeLogsPage, useLogsPage } from '../components/logs/logsPageState.js'
+import { syncAssistantConversations } from '../services/chat/assistantSync.js'
 import { Toast } from '../components/base/Toast.js'
 import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
@@ -140,6 +141,28 @@ export const App = () => {
       }
     }
   }, [])
+
+  // 同步安卓悬浮助手会话记录到会话列表（一次启动到停止为一条会话）
+  useEffect(() => {
+    if (!ready || !window.ChatDemoAssistant) {
+      return
+    }
+    const sync = () => {
+      void syncAssistantConversations()
+    }
+    sync()
+    const timer = window.setInterval(sync, 2000)
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        sync()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [ready])
 
   // 文件数、存储空间达到上限时，附件上只显示「上传失败」，原因用 toast 说明
   useEffect(() => onUploadNotice(showToast), [])
