@@ -21,7 +21,7 @@ import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
 import { Button } from '../components/base/Button.js'
 import { stopReadAloud } from '../services/speech/readAloud.js'
-import { SideToolbar } from '../components/sider/CollapsedSider.js'
+import { MobileBottomBar, SideToolbar } from '../components/sider/CollapsedSider.js'
 import { closeHistory, useHistoryPanel } from '../components/sider/historyPanelState.js'
 import { HistoryPanel } from '../components/sider/Sider.js'
 import styles from './App.module.css'
@@ -73,7 +73,7 @@ export const App = () => {
   return (
     <>
       <div ref={frameRef} className={styles.frame}>
-        <SideToolbar />
+        {isMobile ? null : <SideToolbar />}
         <main className={styles.main}>
           {saveError ? (
             <div className={styles.saveError} role="alert">
@@ -122,6 +122,7 @@ export const App = () => {
             )}
           </div>
         </main>
+        {isMobile ? <MobileBottomBar /> : null}
         <HistoryPanel open={historyOpen} onClose={closeHistory} />
         <SearchPanel />
       </div>

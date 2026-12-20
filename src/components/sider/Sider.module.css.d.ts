@@ -5,6 +5,12 @@ declare const styles: {
   readonly toolbarButton: string
   readonly toolbarIcon: string
   readonly toolbarLabel: string
+  readonly bottomBar: string
+  readonly bottomBarSpacer: string
+  readonly bottomBarTab: string
+  readonly bottomBarIcon: string
+  readonly bottomBarLabel: string
+  readonly bottomBarMenuButton: string
   readonly historyOverlay: string
   readonly historyBackdrop: string
   readonly historyPanel: string
