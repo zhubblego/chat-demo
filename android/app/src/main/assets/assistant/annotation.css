@@ -35,12 +35,13 @@ body {
 }
 
 .editor-header {
-  display: grid;
-  grid-template-columns: 80px 1fr 80px;
+  display: flex;
   align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  height: 52px;
-  padding: 0 10px;
+  box-sizing: border-box;
+  height: calc(52px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 12px 0;
   border-bottom: 1px solid rgba(0, 0, 0, 0.08);
 }
 
@@ -51,7 +52,7 @@ body {
 }
 
 .btn {
-  min-height: 32px;
+  min-height: 46px;
   padding: 0 12px;
   border-radius: 999px;
   border: 1px solid transparent;
@@ -162,10 +163,25 @@ body {
 
 .editor-hint {
   flex-shrink: 0;
-  padding: 4px 12px calc(8px + env(safe-area-inset-bottom));
+  padding: 2px 12px 4px;
   color: #81858c;
   font-size: 11px;
   text-align: center;
+}
+
+.editor-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 6px 12px calc(56px + env(safe-area-inset-bottom));
+  background: #ffffff;
+}
+
+.editor-actions .btn {
+  width: 100%;
+  padding: 0 16px;
+  font-size: 15px;
 }
 
 #overlay {

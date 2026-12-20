@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <title>屏幕标注</title>
     <link rel="stylesheet" href="annotation.css" />
@@ -12,9 +12,7 @@
   <body>
     <div id="editor" class="hidden">
       <header class="editor-header">
-        <button id="editor-cancel" class="btn ghost" type="button">取消</button>
         <div class="editor-title">人工标注</div>
-        <button id="editor-send" class="btn primary" type="button">发给 AI</button>
       </header>
       <div class="tool-row" id="tool-row">
         <button data-tool="select" class="tool active" type="button">选择</button>
@@ -39,6 +37,10 @@
         <input id="question-input" type="text" maxlength="200" placeholder="补充问题（可选）" />
       </div>
       <div class="editor-hint">圈选、画箭头或写文字后点击「发给 AI」</div>
+      <div class="editor-actions">
+        <button id="editor-cancel" class="btn ghost" type="button">取消</button>
+        <button id="editor-send" class="btn primary" type="button">发给 AI</button>
+      </div>
     </div>
     <div id="overlay" class="hidden"></div>
     <script src="konva.min.js"></script>
