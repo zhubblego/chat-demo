@@ -3,18 +3,19 @@ declare const styles: {
   readonly toolbarTop: string
   readonly toolbarBottom: string
   readonly toolbarButton: string
+  readonly toolbarButtonActive: string
   readonly toolbarIcon: string
   readonly toolbarLabel: string
   readonly bottomBar: string
   readonly bottomBarSpacer: string
   readonly bottomBarTab: string
+  readonly bottomBarTabActive: string
   readonly bottomBarIcon: string
   readonly bottomBarLabel: string
   readonly bottomBarMenuButton: string
-  readonly historyOverlay: string
-  readonly historyBackdrop: string
-  readonly historyPanel: string
+  readonly historyView: string
   readonly historyHeader: string
+  readonly historyNewChat: string
   readonly historyHeaderText: string
   readonly historyBrand: string
   readonly historyTitle: string

@@ -1,8 +1,10 @@
 import { create } from 'zustand'
 
-/** 历史对话面板：右上角按钮打开，选择会话、点击遮罩、按 Esc 或新建对话后关闭 */
+/** 会话历史列表视图开关：底部「会话」标签或桌面左侧「会话」按钮切换 */
 export const useHistoryPanel = create(() => ({ open: false }))
 
 export const openHistory = () => useHistoryPanel.setState({ open: true })
 
 export const closeHistory = () => useHistoryPanel.setState({ open: false })
+
+export const toggleHistory = () => useHistoryPanel.setState((state) => ({ open: !state.open }))

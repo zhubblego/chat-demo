@@ -23,7 +23,7 @@ import { Button } from '../components/base/Button.js'
 import { stopReadAloud } from '../services/speech/readAloud.js'
 import { MobileBottomBar, SideToolbar } from '../components/sider/CollapsedSider.js'
 import { closeHistory, useHistoryPanel } from '../components/sider/historyPanelState.js'
-import { HistoryPanel } from '../components/sider/Sider.js'
+import { HistoryView } from '../components/sider/Sider.js'
 import styles from './App.module.css'
 
 export const App = () => {
@@ -89,7 +89,9 @@ export const App = () => {
             </div>
           ) : null}
           <div className={styles.content}>
-            {!ready || (activeId !== null && !session) ? (
+            {historyOpen ? (
+              <HistoryView onClose={closeHistory} />
+            ) : !ready || (activeId !== null && !session) ? (
               <div className={styles.loadingView}>
                 {isMobile ? <MobileHeader /> : null}
                 <div className={styles.loadingState} role="status" aria-live="polite">
@@ -123,7 +125,6 @@ export const App = () => {
           </div>
         </main>
         {isMobile ? <MobileBottomBar /> : null}
-        <HistoryPanel open={historyOpen} onClose={closeHistory} />
         <SearchPanel />
       </div>
       <SettingsDialog />

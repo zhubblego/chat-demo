@@ -54,6 +54,11 @@
   }
 }
 
+.toolbarButtonActive {
+  color: var(--dsw-alias-brand-primary);
+  background-color: var(--dsw-specific-sidebar-nav-item-hover);
+}
+
 .toolbarIcon {
   display: flex;
   align-items: center;
@@ -96,7 +101,7 @@
   border: none;
   border-radius: 12px;
   background: transparent;
-  color: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-label-secondary);
   font: inherit;
   font-size: 14px;
   line-height: 20px;
@@ -113,6 +118,11 @@
   &:focus-visible {
     box-shadow: inset 0 0 0 2px var(--dsw-alias-button-primary-fill);
   }
+}
+
+.bottomBarTabActive {
+  color: var(--dsw-alias-brand-primary);
+  background-color: var(--dsw-specific-sidebar-nav-item-hover);
 }
 
 .bottomBarIcon {
@@ -159,49 +169,13 @@
   }
 }
 
-.historyOverlay {
+.historyView {
   position: absolute;
   inset: 0;
-  z-index: 820;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.historyBackdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.32);
-}
-
-.historyPanel {
-  position: relative;
-  z-index: 1;
   display: flex;
   flex-direction: column;
-  width: min(520px, calc(100% - 24px));
-  max-height: min(72vh, 520px);
-  overflow: hidden;
-  border-radius: 18px 18px 0 0;
-  background: var(--dsw-specific-menu);
-  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.18);
-  animation: historySlideUp 0.22s ease-out;
-}
-
-@keyframes historySlideUp {
-  from {
-    transform: translateY(100%);
-  }
-
-  to {
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .historyPanel {
-    animation: none;
-  }
+  min-height: 0;
+  background: var(--dsw-alias-bg-base);
 }
 
 .historyHeader {
@@ -210,8 +184,47 @@
   justify-content: space-between;
   flex-shrink: 0;
   gap: 12px;
-  padding: 14px 12px 12px 18px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--message-list-max-width);
+  margin: 0 auto;
+  padding: 16px 16px 12px;
   border-bottom: 1px solid var(--dsw-alias-border-l2);
+}
+
+.historyNewChat {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 18px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  &:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  &:focus-visible {
+    box-shadow: 0 0 0 2px var(--dsw-alias-button-primary-fill);
+  }
 }
 
 .historyHeaderText {
@@ -239,7 +252,11 @@
 
 .historySearch {
   flex-shrink: 0;
-  padding: 10px 12px 6px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--message-list-max-width);
+  margin: 0 auto;
+  padding: 8px 16px 6px;
 }
 
 .historySearchField {
@@ -310,7 +327,11 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  padding: 6px 12px 12px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--message-list-max-width);
+  margin: 0 auto;
+  padding: 6px 16px 16px;
   overflow: hidden;
 }
 
@@ -341,7 +362,7 @@
   line-height: 18px;
   font-weight: 500;
   color: var(--dsw-alias-label-tertiary);
-  background-color: var(--dsw-specific-menu);
+  background-color: var(--dsw-alias-bg-base);
   user-select: none;
 }
 
@@ -375,18 +396,18 @@
     line-height: 14px;
   }
 
-  .historyPanel {
-    width: 100%;
-    max-height: 72vh;
-    padding-bottom: env(safe-area-inset-bottom);
+  .historyHeader {
+    padding: 14px 12px 10px;
   }
 
-  .historyHeader {
-    padding: 12px 8px 10px 16px;
+  .historyNewChat {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
   }
 
   .historySearch {
-    padding: 8px 8px 6px;
+    padding: 8px 12px 6px;
   }
 
   .listWrap {
