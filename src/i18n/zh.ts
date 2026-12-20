@@ -380,6 +380,7 @@ export const zh = {
   assistantStart: '启动悬浮助手',
   assistantStop: '停止助手',
   assistantStartHint: '启动后回到桌面并打开目标应用，点击悬浮球即可语音提问或人工标注。',
+  assistantCaptureHint: '系统授权弹窗如有“共享一个应用/共享整个屏幕”选项，请选择“共享整个屏幕”，否则切到其他应用后无法截取画面。',
   assistantPermissionsTitle: '权限',
   assistantOverlayPermission: '悬浮窗权限',
   assistantMicrophonePermission: '麦克风权限',

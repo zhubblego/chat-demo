@@ -394,7 +394,10 @@ export const en = {
   assistantStateAnalyzing: 'Analyzing',
   assistantStart: 'Start floating assistant',
   assistantStop: 'Stop assistant',
-  assistantStartHint: 'After starting, return to the home screen and open the target app, then tap the floating ball to ask by voice or annotate.',
+  assistantStartHint:
+    'After starting, return to the home screen and open the target app, then tap the floating ball to ask by voice or annotate.',
+  assistantCaptureHint:
+    'If the system consent dialog offers “Share one app / Share entire screen”, choose “Share entire screen”; otherwise switching apps will not be captured.',
   assistantPermissionsTitle: 'Permissions',
   assistantOverlayPermission: 'Overlay permission',
   assistantMicrophonePermission: 'Microphone permission',
@@ -405,7 +408,8 @@ export const en = {
   assistantConfigTitle: 'Active configuration',
   assistantConfigHint: 'Reuses the model providers and ASR / TTS settings configured in chat-demo',
   assistantAiModel: 'Multimodal AI model',
-  assistantAiMissing: 'No model configured. Add a provider and select a model in Model settings first.',
+  assistantAiMissing:
+    'No model configured. Add a provider and select a model in Model settings first.',
   assistantAsr: 'Speech recognition (ASR)',
   assistantTts: 'Speech synthesis (TTS)',
   assistantTtsVoice: 'TTS voice',

@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
+import android.media.projection.MediaProjectionManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
@@ -81,6 +82,14 @@ class AssistantService : Service() {
                 hasAiAnnotations = false
                 AssistantStatusBus.update { it.copy(hasAiAnnotations = false) }
                 publishState(phase = "ready", message = "标注已过期清除")
+            }
+
+            override fun onOverlayError(message: String) {
+                mainHandler.post {
+                    if (running) {
+                        stopAssistant("悬浮窗显示失败：$message，请检查悬浮窗/后台弹出权限")
+                    }
+                }
             }
         }
 
@@ -164,6 +173,7 @@ class AssistantService : Service() {
         try {
             startForegroundNotification()
         } catch (t: Throwable) {
+            releaseProjectionSession(resultCode, resultData)
             stopAssistant("无法启动助手前台服务：${t.message ?: t.javaClass.simpleName}")
             return
         }
@@ -178,6 +188,7 @@ class AssistantService : Service() {
                 onDisplayChanged = { mainHandler.post { handleDisplayChanged() } },
             )
         if (!manager.start(resultCode, resultData)) {
+            releaseProjectionSession(resultCode, resultData)
             stopAssistant("无法启动屏幕采集")
             return
         }
@@ -202,6 +213,19 @@ class AssistantService : Service() {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra(EXTRA_RESULT_DATA)
         }
+
+    private fun releaseProjectionSession(
+        resultCode: Int,
+        resultData: Intent,
+    ) {
+        try {
+            if (resultCode != Activity.RESULT_OK) return
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+            val projection = manager?.getMediaProjection(resultCode, resultData)
+            projection?.stop()
+        } catch (_: Throwable) {
+        }
+    }
 
     private fun handleTalkDown() {
         if (!running) return

@@ -54,7 +54,9 @@ const AssistantContent = () => {
   const ttsVoice = useSettings((state) => state.ttsVoice)
 
   useEffect(() => {
-    if (!bridge) {return}
+    if (!bridge) {
+      return
+    }
     const read = () => {
       try {
         setStatus(JSON.parse(bridge.getState()) as AssistantBridgeState)
@@ -68,11 +70,11 @@ const AssistantContent = () => {
   }, [bridge])
 
   const activeProvider = activeModel
-    ? getProvider(activeModel.provider) ?? getActiveProvider()
+    ? (getProvider(activeModel.provider) ?? getActiveProvider())
     : getActiveProvider()
   const activeModelConfig =
     activeModel && activeProvider
-      ? activeProvider.models.find((model) => model.id === activeModel.model) ?? null
+      ? (activeProvider.models.find((model) => model.id === activeModel.model) ?? null)
       : null
   const aiReady = activeProvider !== undefined && activeModelConfig !== null
 
@@ -91,17 +93,19 @@ const AssistantContent = () => {
         ? /(^|[-_/])(asr|stt)([-_/]|$)|whisper|transcri/i.test(item.id)
         : /(^|[-_/])tts([-_/]|$)|speech/i.test(item.id)
     )
-    return model ? `${activeProvider?.displayName?.trim() || activeProvider?.id} / ${model.id}` : t('assistantSpeechAuto')
+    return model
+      ? `${activeProvider?.displayName?.trim() || activeProvider?.id} / ${model.id}`
+      : t('assistantSpeechAuto')
   }
 
   const buildConfig = () => {
     const state = useSettings.getState()
     const provider = state.activeModel
-      ? getProvider(state.activeModel.provider) ?? getActiveProvider()
+      ? (getProvider(state.activeModel.provider) ?? getActiveProvider())
       : getActiveProvider()
     const model =
       state.activeModel && provider
-        ? provider.models.find((item) => item.id === state.activeModel?.model) ?? null
+        ? (provider.models.find((item) => item.id === state.activeModel?.model) ?? null)
         : null
     const ai =
       provider && model
@@ -109,9 +113,13 @@ const AssistantContent = () => {
         : null
     const resolveSpeech = (kind: 'asr' | 'tts') => {
       const choice = getSpeechChoice(kind)
-      if (choice.kind === 'local') {return { kind: 'android' }}
+      if (choice.kind === 'local') {
+        return { kind: 'android' }
+      }
       const target = getSpeechTarget(choice)
-      if (!target) {return { kind: 'android' }}
+      if (!target) {
+        return { kind: 'android' }
+      }
       const modelId = getSpeechRemoteModel(kind, choice) ?? ''
       return {
         kind: 'remote',
@@ -129,7 +137,9 @@ const AssistantContent = () => {
   }
 
   const runAction = (action: () => void) => {
-    if (!bridge) {return}
+    if (!bridge) {
+      return
+    }
     try {
       setActionError(null)
       action()
@@ -143,12 +153,16 @@ const AssistantContent = () => {
   }
 
   const start = () => {
-    if (!bridge) {return}
+    if (!bridge) {
+      return
+    }
     if (!status?.overlayPermission) {
       runAction(() => bridge.openOverlaySettings())
       return
     }
-    if (!aiReady) {return}
+    if (!aiReady) {
+      return
+    }
     runAction(() => bridge.startAssistant(JSON.stringify(buildConfig())))
   }
 
@@ -192,6 +206,7 @@ const AssistantContent = () => {
                   </div>
                 ) : null}
                 <div className={styles.hint}>{t('assistantStartHint')}</div>
+                <div className={styles.hint}>{t('assistantCaptureHint')}</div>
                 <div className={styles.actionRow}>
                   {status?.running ? (
                     <Button
@@ -202,12 +217,7 @@ const AssistantContent = () => {
                       {t('assistantStop')}
                     </Button>
                   ) : (
-                    <Button
-                      variant="primary"
-                      size="m"
-                      disabled={!canStart}
-                      onClick={start}
-                    >
+                    <Button variant="primary" size="m" disabled={!canStart} onClick={start}>
                       {t('assistantStart')}
                     </Button>
                   )}

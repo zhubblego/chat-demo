@@ -61,6 +61,8 @@ class AssistantOverlayController(
         fun onEditorCancel()
 
         fun onAiAnnotationsCleared()
+
+        fun onOverlayError(message: String)
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -69,7 +71,8 @@ class AssistantOverlayController(
 
     private var attached = false
     private var capturing = false
-    private var panelOpen = false
+    private var panelOpen = true
+    private var overlayErrorReported = false
     private var muted = false
     private var editorOpen = false
     private var dialogOpen = false
@@ -115,6 +118,7 @@ class AssistantOverlayController(
     fun attach() {
         if (attached) return
         attached = true
+        overlayErrorReported = false
         if (panelOpen) showPanelInternal() else showBallInternal()
         currentStatus?.let { showStatusInternal(it) }
     }
@@ -593,16 +597,16 @@ class AssistantOverlayController(
                     WindowManager.LayoutParams.MATCH_PARENT,
                     metrics.heightPixels,
                     overlayType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT,
-            ).apply {
-                gravity = Gravity.TOP or Gravity.START
-                x = 0
-                y = 0
-            }
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT,
+                ).apply {
+                    gravity = Gravity.TOP or Gravity.START
+                    x = 0
+                    y = 0
+                }
         overlayParams = params
         removeView(web)
         addView(web, params)
@@ -962,7 +966,14 @@ class AssistantOverlayController(
             if (view.parent == null) windowManager.addView(view, params) else updateView(view, params)
         } catch (t: Throwable) {
             Log.w("AssistantOverlay", "addView failed: ${t.message}")
+            reportOverlayError(t.message ?: "无法显示悬浮窗")
         }
+    }
+
+    private fun reportOverlayError(message: String) {
+        if (overlayErrorReported) return
+        overlayErrorReported = true
+        callbacks.onOverlayError(message)
     }
 
     private fun updateView(

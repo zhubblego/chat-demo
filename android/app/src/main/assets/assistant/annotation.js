@@ -1,10 +1,10 @@
-(function () {
-  'use strict';
+;(function () {
+  'use strict'
 
-  var bridge = window.ChatDemoAnnotation;
-  var params = new URLSearchParams(window.location.search);
-  var mode = params.get('mode') === 'overlay' ? 'overlay' : 'edit';
-  var COLORS = ['#3964FE', '#EC1313', '#16A34A', '#F59E0B', '#7C3AED'];
+  var bridge = window.ChatDemoAnnotation
+  var params = new URLSearchParams(window.location.search)
+  var mode = params.get('mode') === 'overlay' ? 'overlay' : 'edit'
+  var COLORS = ['#3964FE', '#EC1313', '#16A34A', '#F59E0B', '#7C3AED']
   var state = {
     annotations: [],
     frameMeta: null,
@@ -19,45 +19,53 @@
     drawing: null,
     shapeCounter: 1,
     submitting: false,
-  };
+  }
 
   function clamp(value) {
-    var number = Number(value);
-    if (!Number.isFinite(number)) {return 0;}
-    return Math.max(0, Math.min(1, number));
+    var number = Number(value)
+    if (!Number.isFinite(number)) {
+      return 0
+    }
+    return Math.max(0, Math.min(1, number))
   }
 
   function parseJson(raw, fallback) {
     try {
-      return JSON.parse(raw);
+      return JSON.parse(raw)
     } catch (error) {
-      return fallback;
+      return fallback
     }
   }
 
   function readBridgeState() {
-    if (!bridge || typeof bridge.getState !== 'function') {return null;}
-    return parseJson(bridge.getState(), null);
+    if (!bridge || typeof bridge.getState !== 'function') {
+      return null
+    }
+    return parseJson(bridge.getState(), null)
   }
 
   function colorWithAlpha(color, alpha) {
-    var match = /^#([0-9a-fA-F]{6})$/.exec(color || '');
-    if (!match) {return 'rgba(57,100,254,' + alpha + ')';}
-    var hex = match[1];
-    var r = parseInt(hex.slice(0, 2), 16);
-    var g = parseInt(hex.slice(2, 4), 16);
-    var b = parseInt(hex.slice(4, 6), 16);
-    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+    var match = /^#([0-9a-fA-F]{6})$/.exec(color || '')
+    if (!match) {
+      return 'rgba(57,100,254,' + alpha + ')'
+    }
+    var hex = match[1]
+    var r = parseInt(hex.slice(0, 2), 16)
+    var g = parseInt(hex.slice(2, 4), 16)
+    var b = parseInt(hex.slice(4, 6), 16)
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')'
   }
 
   function addLabel(layer, x, y, label, color, overlayMode) {
-    if (!label) {return;}
-    var radius = overlayMode ? 10 : 9;
+    if (!label) {
+      return
+    }
+    var radius = overlayMode ? 10 : 9
     var group = new Konva.Group({
       x: Math.max(radius + 4, x - 4),
       y: Math.max(radius + 4, y - 4),
       listening: false,
-    });
+    })
     group.add(
       new Konva.Circle({
         x: 0,
@@ -67,7 +75,7 @@
         stroke: '#ffffff',
         strokeWidth: 1,
       })
-    );
+    )
     group.add(
       new Konva.Text({
         x: -radius,
@@ -82,34 +90,34 @@
         fill: '#ffffff',
         listening: false,
       })
-    );
-    layer.add(group);
+    )
+    layer.add(group)
   }
 
   function drawAnnotations(layer, area, overlayMode) {
-    var selectedId = overlayMode ? null : state.selectedId;
-    var interactive = !overlayMode && state.tool === 'select';
+    var selectedId = overlayMode ? null : state.selectedId
+    var interactive = !overlayMode && state.tool === 'select'
     state.annotations.forEach(function (item, index) {
-      var color = item.color || COLORS[index % COLORS.length];
-      var selected = selectedId && item.id === selectedId;
-      var strokeWidth = (overlayMode ? 4 : 3) + (selected ? 1.5 : 0);
+      var color = item.color || COLORS[index % COLORS.length]
+      var selected = selectedId && item.id === selectedId
+      var strokeWidth = (overlayMode ? 4 : 3) + (selected ? 1.5 : 0)
       var common = {
         stroke: color,
         strokeWidth: strokeWidth,
         name: 'annotation',
         id: 'ann-' + item.id,
         listening: interactive,
-      };
+      }
       if (selected) {
-        common.shadowColor = '#ffffff';
-        common.shadowBlur = 6;
-        common.shadowOpacity = 0.9;
+        common.shadowColor = '#ffffff'
+        common.shadowBlur = 6
+        common.shadowOpacity = 0.9
       }
       if (item.type === 'circle' && item.x !== undefined && item.y !== undefined) {
-        var cx = area.x + clamp(item.x) * area.w;
-        var cy = area.y + clamp(item.y) * area.h;
-        var cw = clamp(item.w) * area.w;
-        var ch = clamp(item.h) * area.h;
+        var cx = area.x + clamp(item.x) * area.w
+        var cy = area.y + clamp(item.y) * area.h
+        var cw = clamp(item.w) * area.w
+        var ch = clamp(item.h) * area.h
         layer.add(
           new Konva.Ellipse(
             Object.assign({}, common, {
@@ -120,13 +128,13 @@
               fill: colorWithAlpha(color, overlayMode ? 0.12 : 0.08),
             })
           )
-        );
-        addLabel(layer, cx, cy, item.label, color, overlayMode);
+        )
+        addLabel(layer, cx, cy, item.label, color, overlayMode)
       } else if (item.type === 'rect' && item.x !== undefined && item.y !== undefined) {
-        var rx = area.x + clamp(item.x) * area.w;
-        var ry = area.y + clamp(item.y) * area.h;
-        var rw = clamp(item.w) * area.w;
-        var rh = clamp(item.h) * area.h;
+        var rx = area.x + clamp(item.x) * area.w
+        var ry = area.y + clamp(item.y) * area.h
+        var rw = clamp(item.w) * area.w
+        var rh = clamp(item.h) * area.h
         layer.add(
           new Konva.Rect(
             Object.assign({}, common, {
@@ -138,13 +146,13 @@
               fill: colorWithAlpha(color, overlayMode ? 0.1 : 0.06),
             })
           )
-        );
-        addLabel(layer, rx, ry, item.label, color, overlayMode);
+        )
+        addLabel(layer, rx, ry, item.label, color, overlayMode)
       } else if (item.type === 'arrow' && item.x1 !== undefined) {
-        var x1 = area.x + clamp(item.x1) * area.w;
-        var y1 = area.y + clamp(item.y1) * area.h;
-        var x2 = area.x + clamp(item.x2) * area.w;
-        var y2 = area.y + clamp(item.y2) * area.h;
+        var x1 = area.x + clamp(item.x1) * area.w
+        var y1 = area.y + clamp(item.y1) * area.h
+        var x2 = area.x + clamp(item.x2) * area.w
+        var y2 = area.y + clamp(item.y2) * area.h
         layer.add(
           new Konva.Arrow(
             Object.assign({}, common, {
@@ -155,14 +163,14 @@
               lineJoin: 'round',
             })
           )
-        );
-        addLabel(layer, x1, y1, item.label, color, overlayMode);
+        )
+        addLabel(layer, x1, y1, item.label, color, overlayMode)
       } else if (item.type === 'pen' && Array.isArray(item.points) && item.points.length > 1) {
-        var flat = [];
+        var flat = []
         item.points.forEach(function (point) {
-          flat.push(area.x + clamp(point.x) * area.w);
-          flat.push(area.y + clamp(point.y) * area.h);
-        });
+          flat.push(area.x + clamp(point.x) * area.w)
+          flat.push(area.y + clamp(point.y) * area.h)
+        })
         layer.add(
           new Konva.Line(
             Object.assign({}, common, {
@@ -172,10 +180,10 @@
               tension: 0,
             })
           )
-        );
+        )
       } else if (item.type === 'text' && item.text) {
-        var tx = area.x + clamp(item.x) * area.w;
-        var ty = area.y + clamp(item.y) * area.h;
+        var tx = area.x + clamp(item.x) * area.w
+        var ty = area.y + clamp(item.y) * area.h
         layer.add(
           new Konva.Text(
             Object.assign({}, common, {
@@ -191,161 +199,181 @@
               listening: interactive,
             })
           )
-        );
+        )
       }
-    });
+    })
   }
 
   function nextId(prefix) {
-    state.shapeCounter += 1;
-    return prefix + '-' + Date.now().toString(36) + '-' + state.shapeCounter;
+    state.shapeCounter += 1
+    return prefix + '-' + Date.now().toString(36) + '-' + state.shapeCounter
   }
 
   function nextLabel() {
-    var count = 0;
+    var count = 0
     state.annotations.forEach(function (item) {
-      if (item.type === 'circle' || item.type === 'rect' || item.type === 'arrow') {count += 1;}
-    });
-    return String(count + 1);
+      if (item.type === 'circle' || item.type === 'rect' || item.type === 'arrow') {
+        count += 1
+      }
+    })
+    return String(count + 1)
   }
 
   // ---------- overlay mode ----------
   function setupOverlay() {
-    var container = document.getElementById('overlay');
-    container.classList.remove('hidden');
+    var container = document.getElementById('overlay')
+    container.classList.remove('hidden')
     state.stage = new Konva.Stage({
       container: 'overlay',
       width: window.innerWidth,
       height: window.innerHeight,
       listening: false,
-    });
-    state.layer = new Konva.Layer({ listening: false });
-    state.stage.add(state.layer);
+    })
+    state.layer = new Konva.Layer({ listening: false })
+    state.stage.add(state.layer)
     window.annotationOverlay = {
       refresh: function () {
-        refreshOverlay();
+        refreshOverlay()
       },
-    };
-    refreshOverlay();
+    }
+    refreshOverlay()
     window.addEventListener('resize', function () {
-      if (!state.stage) {return;}
-      state.stage.size({ width: window.innerWidth, height: window.innerHeight });
-      refreshOverlay();
-    });
-    window.addEventListener('load', refreshOverlay);
+      if (!state.stage) {
+        return
+      }
+      state.stage.size({ width: window.innerWidth, height: window.innerHeight })
+      refreshOverlay()
+    })
+    window.addEventListener('load', refreshOverlay)
   }
 
   function refreshOverlay() {
-    var data = readBridgeState();
-    if (!data) {return;}
-    state.frameMeta = data.frameMeta || null;
-    state.annotations = Array.isArray(data.annotations) ? data.annotations : [];
-    renderOverlay();
+    var data = readBridgeState()
+    if (!data) {
+      return
+    }
+    state.frameMeta = data.frameMeta || null
+    state.annotations = Array.isArray(data.annotations) ? data.annotations : []
+    renderOverlay()
   }
 
   function renderOverlay() {
-    if (!state.stage || !state.layer) {return;}
-    state.layer.destroyChildren();
+    if (!state.stage || !state.layer) {
+      return
+    }
+    state.layer.destroyChildren()
     var area = {
       x: 0,
       y: 0,
       w: state.stage.width(),
       h: state.stage.height(),
-    };
-    drawAnnotations(state.layer, area, true);
-    state.layer.batchDraw();
+    }
+    drawAnnotations(state.layer, area, true)
+    state.layer.batchDraw()
   }
 
   // ---------- editor mode ----------
   function setupEditor() {
-    document.getElementById('editor').classList.remove('hidden');
+    document.getElementById('editor').classList.remove('hidden')
     state.stage = new Konva.Stage({
       container: 'stage',
       width: 1,
       height: 1,
-    });
-    state.layer = new Konva.Layer();
-    state.stage.add(state.layer);
-    bindEditorEvents();
-    state.stage.on('mousedown touchstart', onPointerDown);
-    state.stage.on('mousemove touchmove', onPointerMove);
-    state.stage.on('mouseup touchend', onPointerUp);
+    })
+    state.layer = new Konva.Layer()
+    state.stage.add(state.layer)
+    bindEditorEvents()
+    state.stage.on('mousedown touchstart', onPointerDown)
+    state.stage.on('mousemove touchmove', onPointerMove)
+    state.stage.on('mouseup touchend', onPointerUp)
     window.addEventListener('resize', function () {
-      layoutEditor();
-      renderEditor();
-    });
+      layoutEditor()
+      renderEditor()
+    })
     window.annotationEditor = {
       reload: function () {
-        reloadEditor();
+        reloadEditor()
       },
-    };
-    reloadEditor();
+    }
+    reloadEditor()
   }
 
   function reloadEditor() {
-    var data = readBridgeState();
-    if (!data) {return;}
-    state.annotations = Array.isArray(data.annotations) ? data.annotations : [];
-    state.selectedId = null;
-    state.undoStack = [];
-    state.redoStack = [];
-    state.submitting = false;
-    var sendButton = document.getElementById('editor-send');
-    if (sendButton) {sendButton.disabled = false;}
-    var questionInput = document.getElementById('question-input');
-    if (questionInput) {questionInput.value = data.question || '';}
-    state.frameMeta = data.frameMeta || null;
-    if (!data.imageDataUrl) {
-      renderEditor();
-      return;
+    var data = readBridgeState()
+    if (!data) {
+      return
     }
-    var image = new Image();
+    state.annotations = Array.isArray(data.annotations) ? data.annotations : []
+    state.selectedId = null
+    state.undoStack = []
+    state.redoStack = []
+    state.submitting = false
+    var sendButton = document.getElementById('editor-send')
+    if (sendButton) {
+      sendButton.disabled = false
+    }
+    var questionInput = document.getElementById('question-input')
+    if (questionInput) {
+      questionInput.value = data.question || ''
+    }
+    state.frameMeta = data.frameMeta || null
+    if (!data.imageDataUrl) {
+      renderEditor()
+      return
+    }
+    var image = new Image()
     image.onload = function () {
-      state.image = image;
-      layoutEditor();
-      renderEditor();
-    };
+      state.image = image
+      layoutEditor()
+      renderEditor()
+    }
     image.onerror = function () {
-      state.image = null;
-      renderEditor();
-    };
-    image.src = data.imageDataUrl;
-    state.image = image.complete ? image : null;
+      state.image = null
+      renderEditor()
+    }
+    image.src = data.imageDataUrl
+    state.image = image.complete ? image : null
   }
 
   function layoutEditor() {
-    if (!state.stage) {return;}
-    var wrap = document.getElementById('stage-wrap');
-    if (!wrap) {return;}
-    var width = Math.max(1, wrap.clientWidth);
-    var height = Math.max(1, wrap.clientHeight);
-    state.stage.size({ width: width, height: height });
+    if (!state.stage) {
+      return
+    }
+    var wrap = document.getElementById('stage-wrap')
+    if (!wrap) {
+      return
+    }
+    var width = Math.max(1, wrap.clientWidth)
+    var height = Math.max(1, wrap.clientHeight)
+    state.stage.size({ width: width, height: height })
     var frameW =
       (state.frameMeta && state.frameMeta.imageWidth) ||
       (state.image && state.image.naturalWidth) ||
-      width;
+      width
     var frameH =
       (state.frameMeta && state.frameMeta.imageHeight) ||
       (state.image && state.image.naturalHeight) ||
-      height;
-    var padding = 12;
-    var scale = Math.min((width - padding * 2) / frameW, (height - padding * 2) / frameH);
-    scale = Math.max(0.01, scale);
-    var drawW = frameW * scale;
-    var drawH = frameH * scale;
+      height
+    var padding = 12
+    var scale = Math.min((width - padding * 2) / frameW, (height - padding * 2) / frameH)
+    scale = Math.max(0.01, scale)
+    var drawW = frameW * scale
+    var drawH = frameH * scale
     state.imageRect = {
       x: (width - drawW) / 2,
       y: (height - drawH) / 2,
       w: drawW,
       h: drawH,
-    };
+    }
   }
 
   function renderEditor() {
-    if (!state.layer || !state.stage) {return;}
-    state.layer.destroyChildren();
-    var width = state.stage.width();
-    var height = state.stage.height();
+    if (!state.layer || !state.stage) {
+      return
+    }
+    state.layer.destroyChildren()
+    var width = state.stage.width()
+    var height = state.stage.height()
     state.layer.add(
       new Konva.Rect({
         x: 0,
@@ -355,8 +383,8 @@
         fill: '#111111',
         listening: false,
       })
-    );
-    var rect = state.imageRect;
+    )
+    var rect = state.imageRect
     if (state.image && rect) {
       state.layer.add(
         new Konva.Image({
@@ -367,56 +395,68 @@
           height: rect.h,
           listening: false,
         })
-      );
+      )
     }
-    var area = rect || { x: 0, y: 0, w: width, h: height };
-    drawAnnotations(state.layer, area, false);
+    var area = rect || { x: 0, y: 0, w: width, h: height }
+    drawAnnotations(state.layer, area, false)
     if (state.drawing && state.drawing.preview) {
-      state.layer.add(state.drawing.preview);
+      state.layer.add(state.drawing.preview)
     }
-    state.layer.batchDraw();
+    state.layer.batchDraw()
   }
 
   function pointerToNormalized() {
-    var pos = state.stage.getPointerPosition();
-    var rect = state.imageRect;
-    if (!pos || !rect) {return null;}
-    var x = (pos.x - rect.x) / rect.w;
-    var y = (pos.y - rect.y) / rect.h;
-    if (x < -0.02 || y < -0.02 || x > 1.02 || y > 1.02) {return null;}
-    return { x: clamp(x), y: clamp(y), px: pos.x, py: pos.y };
+    var pos = state.stage.getPointerPosition()
+    var rect = state.imageRect
+    if (!pos || !rect) {
+      return null
+    }
+    var x = (pos.x - rect.x) / rect.w
+    var y = (pos.y - rect.y) / rect.h
+    if (x < -0.02 || y < -0.02 || x > 1.02 || y > 1.02) {
+      return null
+    }
+    return { x: clamp(x), y: clamp(y), px: pos.x, py: pos.y }
   }
 
   function pushHistory() {
-    state.undoStack.push(JSON.stringify(state.annotations));
-    if (state.undoStack.length > 50) {state.undoStack.shift();}
-    state.redoStack = [];
+    state.undoStack.push(JSON.stringify(state.annotations))
+    if (state.undoStack.length > 50) {
+      state.undoStack.shift()
+    }
+    state.redoStack = []
   }
 
   function currentToolColor() {
-    return COLORS[state.annotations.length % COLORS.length];
+    return COLORS[state.annotations.length % COLORS.length]
   }
 
   function onPointerDown() {
-    if (!state.stage || state.submitting) {return;}
-    var point = pointerToNormalized();
-    if (!point) {return;}
+    if (!state.stage || state.submitting) {
+      return
+    }
+    var point = pointerToNormalized()
+    if (!point) {
+      return
+    }
     if (state.tool === 'select') {
-      var shape = state.stage.getIntersection(state.stage.getPointerPosition());
+      var shape = state.stage.getIntersection(state.stage.getPointerPosition())
       if (shape) {
-        var id = shape.id();
+        var id = shape.id()
         if (id && id.indexOf('ann-') === 0) {
-          state.selectedId = id.slice(4);
-          renderEditor();
+          state.selectedId = id.slice(4)
+          renderEditor()
         }
       }
-      return;
+      return
     }
     if (state.tool === 'text') {
-      var textInput = document.getElementById('text-input');
-      var text = textInput ? textInput.value.trim() : '';
-      if (!text) {return;}
-      pushHistory();
+      var textInput = document.getElementById('text-input')
+      var text = textInput ? textInput.value.trim() : ''
+      if (!text) {
+        return
+      }
+      pushHistory()
       state.annotations.push({
         id: nextId('human'),
         type: 'text',
@@ -425,12 +465,12 @@
         y: point.y,
         text: text,
         color: currentToolColor(),
-      });
-      renderEditor();
-      return;
+      })
+      renderEditor()
+      return
     }
-    var color = currentToolColor();
-    var start = { x: point.x, y: point.y };
+    var color = currentToolColor()
+    var start = { x: point.x, y: point.y }
     if (state.tool === 'pen') {
       state.drawing = {
         tool: 'pen',
@@ -444,9 +484,9 @@
           lineJoin: 'round',
           listening: false,
         }),
-      };
-      renderEditor();
-      return;
+      }
+      renderEditor()
+      return
     }
     if (state.tool === 'circle' || state.tool === 'rect') {
       state.drawing = {
@@ -463,9 +503,9 @@
           dash: [6, 4],
           listening: false,
         }),
-      };
-      renderEditor();
-      return;
+      }
+      renderEditor()
+      return
     }
     if (state.tool === 'arrow') {
       state.drawing = {
@@ -480,46 +520,52 @@
           pointerWidth: 10,
           listening: false,
         }),
-      };
-      renderEditor();
+      }
+      renderEditor()
     }
   }
 
   function onPointerMove() {
-    if (!state.drawing || !state.stage) {return;}
-    var pos = state.stage.getPointerPosition();
-    var rect = state.imageRect;
-    if (!pos || !rect) {return;}
-    var nx = clamp((pos.x - rect.x) / rect.w);
-    var ny = clamp((pos.y - rect.y) / rect.h);
-    var drawing = state.drawing;
+    if (!state.drawing || !state.stage) {
+      return
+    }
+    var pos = state.stage.getPointerPosition()
+    var rect = state.imageRect
+    if (!pos || !rect) {
+      return
+    }
+    var nx = clamp((pos.x - rect.x) / rect.w)
+    var ny = clamp((pos.y - rect.y) / rect.h)
+    var drawing = state.drawing
     if (drawing.tool === 'pen') {
-      var last = drawing.points[drawing.points.length - 1];
-      if (Math.abs(last.x - nx) < 0.003 && Math.abs(last.y - ny) < 0.003) {return;}
-      drawing.points.push({ x: nx, y: ny });
-      var flat = [];
+      var last = drawing.points[drawing.points.length - 1]
+      if (Math.abs(last.x - nx) < 0.003 && Math.abs(last.y - ny) < 0.003) {
+        return
+      }
+      drawing.points.push({ x: nx, y: ny })
+      var flat = []
       drawing.points.forEach(function (p) {
-        flat.push(rect.x + p.x * rect.w);
-        flat.push(rect.y + p.y * rect.h);
-      });
-      drawing.preview.points(flat);
-      renderEditor();
-      return;
+        flat.push(rect.x + p.x * rect.w)
+        flat.push(rect.y + p.y * rect.h)
+      })
+      drawing.preview.points(flat)
+      renderEditor()
+      return
     }
     if (drawing.tool === 'circle' || drawing.tool === 'rect') {
-      var x = Math.min(drawing.start.x, nx);
-      var y = Math.min(drawing.start.y, ny);
-      var w = Math.abs(nx - drawing.start.x);
-      var h = Math.abs(ny - drawing.start.y);
+      var x = Math.min(drawing.start.x, nx)
+      var y = Math.min(drawing.start.y, ny)
+      var w = Math.abs(nx - drawing.start.x)
+      var h = Math.abs(ny - drawing.start.y)
       drawing.preview.setAttrs({
         x: rect.x + x * rect.w,
         y: rect.y + y * rect.h,
         width: w * rect.w,
         height: h * rect.h,
         cornerRadius: drawing.tool === 'circle' ? 999 : 4,
-      });
-      renderEditor();
-      return;
+      })
+      renderEditor()
+      return
     }
     if (drawing.tool === 'arrow') {
       drawing.preview.points([
@@ -527,47 +573,49 @@
         rect.y + drawing.start.y * rect.h,
         rect.x + nx * rect.w,
         rect.y + ny * rect.h,
-      ]);
-      renderEditor();
+      ])
+      renderEditor()
     }
   }
 
   function onPointerUp() {
-    if (!state.drawing) {return;}
-    var drawing = state.drawing;
-    state.drawing = null;
+    if (!state.drawing) {
+      return
+    }
+    var drawing = state.drawing
+    state.drawing = null
     if (drawing.tool === 'pen') {
       if (drawing.points.length < 2) {
-        renderEditor();
-        return;
+        renderEditor()
+        return
       }
-      pushHistory();
+      pushHistory()
       state.annotations.push({
         id: nextId('human'),
         type: 'pen',
         author: 'human',
         points: drawing.points,
         color: drawing.color,
-      });
-      renderEditor();
-      return;
+      })
+      renderEditor()
+      return
     }
-    var pos = state.stage.getPointerPosition();
-    var rect = state.imageRect;
+    var pos = state.stage.getPointerPosition()
+    var rect = state.imageRect
     if (!pos || !rect) {
-      renderEditor();
-      return;
+      renderEditor()
+      return
     }
-    var endX = clamp((pos.x - rect.x) / rect.w);
-    var endY = clamp((pos.y - rect.y) / rect.h);
+    var endX = clamp((pos.x - rect.x) / rect.w)
+    var endY = clamp((pos.y - rect.y) / rect.h)
     if (drawing.tool === 'arrow') {
-      var dx = endX - drawing.start.x;
-      var dy = endY - drawing.start.y;
+      var dx = endX - drawing.start.x
+      var dy = endY - drawing.start.y
       if (Math.sqrt(dx * dx + dy * dy) < 0.01) {
-        renderEditor();
-        return;
+        renderEditor()
+        return
       }
-      pushHistory();
+      pushHistory()
       state.annotations.push({
         id: nextId('human'),
         type: 'arrow',
@@ -578,19 +626,19 @@
         y2: endY,
         label: nextLabel(),
         color: drawing.color,
-      });
-      renderEditor();
-      return;
+      })
+      renderEditor()
+      return
     }
-    var x = Math.min(drawing.start.x, endX);
-    var y = Math.min(drawing.start.y, endY);
-    var w = Math.abs(endX - drawing.start.x);
-    var h = Math.abs(endY - drawing.start.y);
+    var x = Math.min(drawing.start.x, endX)
+    var y = Math.min(drawing.start.y, endY)
+    var w = Math.abs(endX - drawing.start.x)
+    var h = Math.abs(endY - drawing.start.y)
     if (w < 0.01 || h < 0.01) {
-      renderEditor();
-      return;
+      renderEditor()
+      return
     }
-    pushHistory();
+    pushHistory()
     state.annotations.push({
       id: nextId('human'),
       type: drawing.tool,
@@ -601,75 +649,89 @@
       h: h,
       label: nextLabel(),
       color: drawing.color,
-    });
-    renderEditor();
+    })
+    renderEditor()
   }
 
   function setTool(tool) {
-    state.tool = tool;
-    state.selectedId = null;
+    state.tool = tool
+    state.selectedId = null
     document.querySelectorAll('#tool-row [data-tool]').forEach(function (button) {
-      button.classList.toggle('active', button.getAttribute('data-tool') === tool);
-    });
-    renderEditor();
+      button.classList.toggle('active', button.getAttribute('data-tool') === tool)
+    })
+    renderEditor()
   }
 
   function bindEditorEvents() {
     document.querySelectorAll('#tool-row [data-tool]').forEach(function (button) {
       button.addEventListener('click', function () {
-        setTool(button.getAttribute('data-tool'));
-      });
-    });
+        setTool(button.getAttribute('data-tool'))
+      })
+    })
     document.getElementById('tool-undo').addEventListener('click', function () {
-      if (state.undoStack.length === 0) {return;}
-      state.redoStack.push(JSON.stringify(state.annotations));
-      state.annotations = parseJson(state.undoStack.pop(), []);
-      state.selectedId = null;
-      renderEditor();
-    });
+      if (state.undoStack.length === 0) {
+        return
+      }
+      state.redoStack.push(JSON.stringify(state.annotations))
+      state.annotations = parseJson(state.undoStack.pop(), [])
+      state.selectedId = null
+      renderEditor()
+    })
     document.getElementById('tool-redo').addEventListener('click', function () {
-      if (state.redoStack.length === 0) {return;}
-      state.undoStack.push(JSON.stringify(state.annotations));
-      state.annotations = parseJson(state.redoStack.pop(), []);
-      state.selectedId = null;
-      renderEditor();
-    });
+      if (state.redoStack.length === 0) {
+        return
+      }
+      state.undoStack.push(JSON.stringify(state.annotations))
+      state.annotations = parseJson(state.redoStack.pop(), [])
+      state.selectedId = null
+      renderEditor()
+    })
     document.getElementById('tool-delete').addEventListener('click', function () {
-      if (!state.selectedId) {return;}
-      pushHistory();
+      if (!state.selectedId) {
+        return
+      }
+      pushHistory()
       state.annotations = state.annotations.filter(function (item) {
-        return item.id !== state.selectedId;
-      });
-      state.selectedId = null;
-      renderEditor();
-    });
+        return item.id !== state.selectedId
+      })
+      state.selectedId = null
+      renderEditor()
+    })
     document.getElementById('tool-clear').addEventListener('click', function () {
-      if (state.annotations.length === 0) {return;}
-      pushHistory();
-      state.annotations = [];
-      state.selectedId = null;
-      renderEditor();
-    });
+      if (state.annotations.length === 0) {
+        return
+      }
+      pushHistory()
+      state.annotations = []
+      state.selectedId = null
+      renderEditor()
+    })
     document.getElementById('editor-cancel').addEventListener('click', function () {
-      if (bridge && typeof bridge.cancel === 'function') {bridge.cancel();}
-    });
+      if (bridge && typeof bridge.cancel === 'function') {
+        bridge.cancel()
+      }
+    })
     document.getElementById('editor-send').addEventListener('click', function () {
-      if (state.submitting) {return;}
-      state.submitting = true;
-      var button = document.getElementById('editor-send');
-      if (button) {button.disabled = true;}
-      var questionInput = document.getElementById('question-input');
-      var question = questionInput ? questionInput.value.trim() : '';
+      if (state.submitting) {
+        return
+      }
+      state.submitting = true
+      var button = document.getElementById('editor-send')
+      if (button) {
+        button.disabled = true
+      }
+      var questionInput = document.getElementById('question-input')
+      var question = questionInput ? questionInput.value.trim() : ''
       var items = state.annotations.map(function (item) {
-        var copy = Object.assign({}, item);
-        copy.author = 'human';
-        return copy;
-      });
-      var annotatedImage = '';
+        var copy = Object.assign({}, item)
+        copy.author = 'human'
+        return copy
+      })
+      var annotatedImage = ''
       try {
-        annotatedImage = state.stage.toDataURL({ pixelRatio: 1, mimeType: 'image/png' });
+        annotatedImage = state.stage.toDataURL({ pixelRatio: 1, mimeType: 'image/png' })
       } catch (error) {
-        annotatedImage = '';
+        annotatedImage = ''
       }
       if (bridge && typeof bridge.submit === 'function') {
         bridge.submit(
@@ -678,23 +740,25 @@
             annotatedImage: annotatedImage,
             question: question,
           })
-        );
+        )
       }
-    });
+    })
   }
 
   function boot() {
-    if (typeof Konva === 'undefined') {return;}
+    if (typeof Konva === 'undefined') {
+      return
+    }
     if (mode === 'overlay') {
-      setupOverlay();
+      setupOverlay()
     } else {
-      setupEditor();
+      setupEditor()
     }
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
+    document.addEventListener('DOMContentLoaded', boot)
   } else {
-    boot();
+    boot()
   }
-})();
+})()

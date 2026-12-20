@@ -8,6 +8,8 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -73,6 +75,8 @@ public class MainActivity extends Activity {
     private boolean castRequestPending = false;
     private String pendingAssistantConfig = null;
     private boolean pendingAssistantStart = false;
+    private Intent pendingAssistantServiceIntent = null;
+    private boolean activityResumed = false;
     private final ExecutorService updateExecutor = Executors.newSingleThreadExecutor();
     private volatile boolean updateDownloading = false;
 
@@ -133,6 +137,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        activityResumed = false;
         if (webView != null) {
             webView.onPause();
         }
@@ -142,13 +147,17 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        activityResumed = true;
         if (webView != null) {
             webView.onResume();
         }
+        // 等 Activity 回到前台再启动带麦克风类型的前台服务，避免 Android 14 后台启动限制
+        startPendingAssistantService();
     }
 
     @Override
     protected void onDestroy() {
+        pendingAssistantServiceIntent = null;
         updateExecutor.shutdownNow();
         if (webView != null) {
             webView.destroy();
@@ -292,6 +301,51 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void startPendingAssistantService() {
+        Intent serviceIntent = pendingAssistantServiceIntent;
+        if (serviceIntent == null) {
+            return;
+        }
+        pendingAssistantServiceIntent = null;
+        try {
+            ContextCompat.startForegroundService(this, serviceIntent);
+            Toast.makeText(this, "助手已启动，请切换到目标应用", Toast.LENGTH_SHORT).show();
+        } catch (Throwable error) {
+            int resultCode =
+                    serviceIntent.getIntExtra(
+                            AssistantService.EXTRA_RESULT_CODE, Activity.RESULT_CANCELED);
+            Intent resultData =
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                            ? serviceIntent.getParcelableExtra(
+                                    AssistantService.EXTRA_RESULT_DATA, Intent.class)
+                            : getParcelableExtraLegacy(serviceIntent);
+            releaseProjectionSession(resultCode, resultData);
+            AssistantBridge.publishError("启动助手失败：" + error.getMessage());
+            Toast.makeText(this, "启动助手失败：" + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private Intent getParcelableExtraLegacy(Intent intent) {
+        @SuppressWarnings("deprecation")
+        Intent value = intent.getParcelableExtra(AssistantService.EXTRA_RESULT_DATA);
+        return value;
+    }
+
+    private void releaseProjectionSession(int resultCode, Intent resultData) {
+        if (resultCode != Activity.RESULT_OK || resultData == null) {
+            return;
+        }
+        try {
+            MediaProjectionManager manager =
+                    (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+            MediaProjection projection = manager.getMediaProjection(resultCode, resultData);
+            if (projection != null) {
+                projection.stop();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     public void stopAssistantService() {
         try {
             startService(
@@ -344,14 +398,14 @@ public class MainActivity extends Activity {
                                 .putExtra(AssistantService.EXTRA_RESULT_CODE, resultCode)
                                 .putExtra(AssistantService.EXTRA_RESULT_DATA, data)
                                 .putExtra(AssistantService.EXTRA_CONFIG, configJson);
-                try {
-                    ContextCompat.startForegroundService(this, serviceIntent);
-                    Toast.makeText(this, "助手已启动，请切换到目标应用", Toast.LENGTH_SHORT).show();
-                } catch (Throwable error) {
-                    AssistantBridge.publishError("启动助手失败：" + error.getMessage());
+                pendingAssistantServiceIntent = serviceIntent;
+                if (activityResumed) {
+                    startPendingAssistantService();
                 }
             } else {
+                releaseProjectionSession(resultCode, data);
                 AssistantBridge.publishError("未获得屏幕录制授权，助手未启动");
+                Toast.makeText(this, "未获得屏幕录制授权，助手未启动", Toast.LENGTH_LONG).show();
             }
             return;
         }

@@ -80,7 +80,11 @@ type MoreItem = {
   onSelect: () => void
 }
 
-const settingsItem = (value: SettingsSection, label: TranslationKey, icon: ReactNode): MoreItem => ({
+const settingsItem = (
+  value: SettingsSection,
+  label: TranslationKey,
+  icon: ReactNode
+): MoreItem => ({
   key: value,
   label,
   icon,
