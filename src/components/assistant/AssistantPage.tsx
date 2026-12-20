@@ -48,6 +48,13 @@ const AssistantContent = () => {
   const bridge = typeof window === 'undefined' ? undefined : window.ChatDemoAssistant
   const [status, setStatus] = useState<AssistantBridgeState | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [fullScreenShare, setFullScreenShare] = useState(() => {
+    try {
+      return localStorage.getItem('chat-demo:assistant-fullscreen') === '1'
+    } catch {
+      return false
+    }
+  })
   const providers = useSettings((state) => state.providers)
   const activeModel = useSettings((state) => state.activeModel)
   const speech = useSettings((state) => state.speech)
@@ -133,6 +140,7 @@ const AssistantContent = () => {
       asr: resolveSpeech('asr'),
       tts: resolveSpeech('tts'),
       ttsVoice: state.ttsVoice,
+      fullScreenShare,
     }
   }
 
@@ -207,6 +215,26 @@ const AssistantContent = () => {
                 ) : null}
                 <div className={styles.hint}>{t('assistantStartHint')}</div>
                 <div className={styles.hint}>{t('assistantCaptureHint')}</div>
+                <label className={styles.checkRow}>
+                  <input
+                    type="checkbox"
+                    checked={fullScreenShare}
+                    disabled={status?.running}
+                    onChange={(event) => {
+                      const checked = event.target.checked
+                      setFullScreenShare(checked)
+                      try {
+                        localStorage.setItem(
+                          'chat-demo:assistant-fullscreen',
+                          checked ? '1' : '0'
+                        )
+                      } catch {
+                        // 存储不可用时仅本次生效
+                      }
+                    }}
+                  />
+                  <span>{t('assistantFullScreenShare')}</span>
+                </label>
                 <div className={styles.actionRow}>
                   {status?.running ? (
                     <Button

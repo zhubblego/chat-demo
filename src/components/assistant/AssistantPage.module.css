@@ -97,6 +97,21 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+.checkRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  input {
+    flex-shrink: 0;
+    margin: 2px 0 0;
+    accent-color: var(--dsw-alias-brand-primary);
+  }
+}
 .errorBanner {
   margin-top: 10px;
   padding: 8px 10px;

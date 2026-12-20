@@ -398,6 +398,7 @@ export const en = {
     'After starting, return to the home screen and open the target app, then tap the floating ball to ask by voice or annotate.',
   assistantCaptureHint:
     'The system consent dialog supports “Share one app” or “Share entire screen”; with one-app sharing only that app is captured and switching away reports it is not in the foreground.',
+  assistantFullScreenShare: 'Share entire screen (try if one-app capture looks blurry)',
   assistantPermissionsTitle: 'Permissions',
   assistantOverlayPermission: 'Overlay permission',
   assistantMicrophonePermission: 'Microphone permission',

@@ -75,6 +75,7 @@ public class MainActivity extends Activity {
     private boolean pendingCastStart = false;
     private boolean castRequestPending = false;
     private String pendingAssistantConfig = null;
+    private boolean pendingAssistantFullScreen = false;
     private boolean pendingAssistantStart = false;
     private Intent pendingAssistantServiceIntent = null;
     private boolean activityResumed = false;
@@ -311,6 +312,12 @@ public class MainActivity extends Activity {
             return;
         }
         pendingAssistantConfig = configJson;
+        try {
+            pendingAssistantFullScreen =
+                    new JSONObject(configJson).optBoolean("fullScreenShare", false);
+        } catch (Throwable error) {
+            pendingAssistantFullScreen = false;
+        }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
             pendingAssistantStart = true;
@@ -332,9 +339,16 @@ public class MainActivity extends Activity {
 
     private void launchAssistantProjection() {
         try {
-            AssistantLogger.info("MainActivity", "launching screen capture permission dialog");
+            AssistantLogger.info(
+                    "MainActivity",
+                    "launching screen capture permission dialog fullScreen="
+                            + pendingAssistantFullScreen);
             ProjectionPermissionManager manager = new ProjectionPermissionManager(this);
-            startActivityForResult(manager.createUserChoiceCaptureIntent(), REQUEST_ASSISTANT_CAPTURE);
+            Intent intent =
+                    pendingAssistantFullScreen
+                            ? manager.createFullScreenCaptureIntent()
+                            : manager.createUserChoiceCaptureIntent();
+            startActivityForResult(intent, REQUEST_ASSISTANT_CAPTURE);
         } catch (Throwable error) {
             pendingAssistantConfig = null;
             pendingAssistantStart = false;
@@ -434,6 +448,7 @@ public class MainActivity extends Activity {
         if (requestCode == REQUEST_ASSISTANT_CAPTURE) {
             String configJson = pendingAssistantConfig;
             pendingAssistantConfig = null;
+            pendingAssistantFullScreen = false;
             pendingAssistantStart = false;
             AssistantLogger.info(
                     "MainActivity",
