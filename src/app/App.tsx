@@ -21,6 +21,7 @@ import { Toast } from '../components/base/Toast.js'
 import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
 import { Button } from '../components/base/Button.js'
+import { Tooltip } from '../components/base/Tooltip.js'
 import { stopReadAloud } from '../services/speech/readAloud.js'
 import { IconHistoryOutline16, NewChatIcon } from '../components/base/icons.js'
 import { SideToolbar } from '../components/sider/CollapsedSider.js'
@@ -89,26 +90,32 @@ export const App = () => {
               </Button>
             </div>
           ) : null}
-          <div className={styles.topActions}>
-            <button
-              type="button"
-              className={styles.topActionButton}
-              onClick={() => setHistoryOpen(true)}
-            >
-              <IconHistoryOutline16 />
-              <span>{t('historyTitle')}</span>
-            </button>
-            <button
-              type="button"
-              className={styles.topActionButton}
-              onClick={() => {
-                newChat()
-                setHistoryOpen(false)
-              }}
-            >
-              <NewChatIcon />
-              <span>{t('newChatAction')}</span>
-            </button>
+          <div className={styles.topActionsWrap}>
+            <div className={styles.topActions}>
+              <Tooltip content={t('historyTitle')} placement="bottom">
+                <button
+                  type="button"
+                  className={styles.topActionButton}
+                  aria-label={t('historyTitle')}
+                  onClick={() => setHistoryOpen(true)}
+                >
+                  <IconHistoryOutline16 />
+                </button>
+              </Tooltip>
+              <Tooltip content={t('newChatAction')} placement="bottom">
+                <button
+                  type="button"
+                  className={styles.topActionButton}
+                  aria-label={t('newChatAction')}
+                  onClick={() => {
+                    newChat()
+                    setHistoryOpen(false)
+                  }}
+                >
+                  <NewChatIcon />
+                </button>
+              </Tooltip>
+            </div>
           </div>
           <div className={styles.content}>
             {!ready || (activeId !== null && !session) ? (

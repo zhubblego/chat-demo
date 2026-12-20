@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
-import { IconCloseOutline16 } from '../base/icons.js'
+import { IconCloseOutline16, IconSearchOutline16 } from '../base/icons.js'
 import { groupSessions } from '../../services/chat/sessionGroups.js'
 import { removeSession, useChatStore } from '../../services/chat/store.js'
 import type { SessionSummary } from '../../services/chat/types.js'
@@ -17,9 +17,24 @@ export const HistoryPanel = ({ open, onClose }: { open: boolean; onClose: () => 
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
   const [now, setNow] = useState(Date.now)
-  const groups = useMemo(() => groupSessions(sessions, now, t), [sessions, now, t])
+  const [query, setQuery] = useState('')
+  const groups = useMemo(() => {
+    const keyword = query.trim().toLowerCase()
+    const filtered = keyword
+      ? sessions.filter((session) =>
+          (session.title || t('untitledChat')).toLowerCase().includes(keyword)
+        )
+      : sessions
+    return groupSessions(filtered, now, t)
+  }, [sessions, now, t, query])
   const [deleting, setDeleting] = useState<SessionSummary | null>(null)
   const [deletePending, setDeletePending] = useState(false)
+
+  useEffect(() => {
+    if (open) {
+      setQuery('')
+    }
+  }, [open])
 
   useEffect(() => {
     if (!open) {
@@ -86,10 +101,37 @@ export const HistoryPanel = ({ open, onClose }: { open: boolean; onClose: () => 
             onClick={onClose}
           />
         </div>
+        <div className={styles.historySearch}>
+          <div className={styles.historySearchField}>
+            <span className={styles.historySearchIcon}>
+              <IconSearchOutline16 />
+            </span>
+            <input
+              className={styles.historySearchInput}
+              type="search"
+              value={query}
+              placeholder={t('historySearchPlaceholder')}
+              aria-label={t('historySearchPlaceholder')}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {query.length > 0 ? (
+              <button
+                type="button"
+                className={styles.historySearchClear}
+                aria-label={t('historySearchClear')}
+                onClick={() => setQuery('')}
+              >
+                <IconCloseOutline16 />
+              </button>
+            ) : null}
+          </div>
+        </div>
         <div className={styles.listWrap}>
           <div className={styles.list}>
             {groups.length === 0 ? (
-              <p className={styles.historyEmpty}>{t('historyEmpty')}</p>
+              <p className={styles.historyEmpty}>
+                {t(query.trim().length > 0 ? 'historyNoResults' : 'historyEmpty')}
+              </p>
             ) : (
               groups.map((group) => (
                 <div key={group.key} className={styles.section}>

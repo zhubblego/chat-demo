@@ -14,36 +14,51 @@
   min-width: 0;
 }
 
-.topActions {
+.topActionsWrap {
   position: absolute;
-  top: 12px;
-  right: 16px;
+  top: 0;
+  left: 0;
+  right: 0;
   z-index: 30;
   display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.topActions {
+  display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+  width: 100%;
+  max-width: var(--message-list-max-width);
+  box-sizing: border-box;
+  padding: 12px 16px 0;
+  pointer-events: auto;
 }
 
 .topActionButton {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
   box-sizing: border-box;
+  width: 36px;
   height: 36px;
-  padding: 0 12px;
+  padding: 0;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 18px;
+  border-radius: 50%;
   background: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: 13px;
-  line-height: 18px;
-  white-space: nowrap;
   cursor: pointer;
   user-select: none;
   outline: none;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
   transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out);
+
+  svg {
+    width: 18px;
+    height: 18px;
+  }
 
   &:hover {
     background: var(--dsw-alias-interactive-bg-hover);
@@ -94,15 +109,18 @@
 
 @media not all and (min-width: 768px) {
   .topActions {
-    top: 10px;
-    right: 10px;
     gap: 6px;
+    padding: 10px 10px 0;
   }
 
   .topActionButton {
+    width: 32px;
     height: 32px;
-    padding: 0 10px;
-    font-size: 12px;
+
+    svg {
+      width: 16px;
+      height: 16px;
+    }
   }
 
   .frame {
