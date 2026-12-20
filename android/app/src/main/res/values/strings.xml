@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Chat Demo</string>
+    <string name="notification_channel_name">投屏状态</string>
+    <string name="notification_channel_desc">显示屏幕投屏的实时状态与控制按钮</string>
 </resources>

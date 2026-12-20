@@ -77,7 +77,8 @@
 }
 
 .bottomBar {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   flex-shrink: 0;
   box-sizing: border-box;
@@ -87,8 +88,16 @@
   background-color: var(--dsw-specific-sidebar-fill);
 }
 
-.bottomBarSpacer {
-  flex: 1;
+.bottomBarLeft {
+  justify-self: start;
+}
+
+.bottomBarCenter {
+  justify-self: center;
+}
+
+.bottomBarRight {
+  justify-self: end;
 }
 
 .bottomBarTab {

@@ -7,7 +7,9 @@ declare const styles: {
   readonly toolbarIcon: string
   readonly toolbarLabel: string
   readonly bottomBar: string
-  readonly bottomBarSpacer: string
+  readonly bottomBarLeft: string
+  readonly bottomBarCenter: string
+  readonly bottomBarRight: string
   readonly bottomBarTab: string
   readonly bottomBarTabActive: string
   readonly bottomBarIcon: string

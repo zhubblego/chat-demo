@@ -20,6 +20,8 @@ import {
   useSettingsDialog,
 } from '../components/settings/settingsDialogState.js'
 import { SettingsDialog } from '../components/settings/SettingsDialog.js'
+import { CastPage } from '../components/cast/CastPage.js'
+import { closeCastPage, useCastPage } from '../components/cast/castPageState.js'
 import { Toast } from '../components/base/Toast.js'
 import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
@@ -107,6 +109,10 @@ export const App = () => {
     const handleBack = () => {
       if (useSettingsDialog.getState().open) {
         backSettings()
+        return true
+      }
+      if (useCastPage.getState().open) {
+        closeCastPage()
         return true
       }
       if (useHistoryPanel.getState().open) {
@@ -199,6 +205,7 @@ export const App = () => {
         </main>
         {isMobile && historyOpen ? <MobileBottomBar /> : null}
         <SearchPanel />
+        <CastPage />
         <SettingsDialog />
       </div>
       <Toast />

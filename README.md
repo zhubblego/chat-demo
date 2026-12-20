@@ -34,6 +34,7 @@ The output is written to `dist/`. Deploy it to a static web server or open `dist
 - Upload, paste, or drag and drop attachments; use voice input and read replies aloud. A live audio spectrum appears in the first row of the input area while recording on mobile.
 - Markdown, syntax highlighting, KaTeX math, and Mermaid diagrams.
 - Simplified Chinese and English, light and dark themes, mobile layouts, location settings, and chat history import and export.
+- Android screen casting: cast the whole phone screen over WebRTC to a browser viewer, with built-in LAN viewing service, pairing code, foreground notification, quick settings tile, optional floating controls, and an optional remote signaling server (`cast-server/`).
 
 ## Data and storage
 
@@ -52,6 +53,16 @@ Settings → Data → Delete all chats clears all local conversations, original 
 | `pnpm type`   | Run TypeScript type checks   |
 | `pnpm lint`   | Lint with oxlint             |
 | `pnpm format` | Format with oxfmt            |
+
+Optional remote casting signaling server and browser viewer:
+
+```sh
+cd cast-server
+npm install
+npm start
+```
+
+The Android app bundles the same viewer assets from `cast-server/public/` for its built-in LAN service. Open the casting page from the 「投屏」 button on the bottom bar (phone) or in the left sidebar (app shell).
 
 [rspack.config.ts](rspack.config.ts) uses `https://api.deepseek.com` by default. Use `createConfig({ apiOrigin, devServer })` to customize the API origin and development server proxy.
 

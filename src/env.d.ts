@@ -26,8 +26,19 @@ interface ChatDemoUpdateCallbacks {
   onProgress?: (payload: string) => void
 }
 
+interface ChatDemoCastBridge {
+  getState(): string
+  startCast(): void
+  pauseCast(): void
+  resumeCast(): void
+  stopCast(): void
+  saveSettings(payload: string): string
+  openOverlaySettings(): void
+}
+
 interface Window {
   ChatDemoAndroid?: ChatDemoAndroidBridge
+  ChatDemoCast?: ChatDemoCastBridge
   __chatDemoUpdate?: ChatDemoUpdateCallbacks
   /** 安卓返回键/左边缘返回手势交给页面处理，返回 true 表示已消费 */
   __chatDemoHandleBack?: () => boolean

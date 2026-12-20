@@ -14,6 +14,7 @@
     "android:sync": "node scripts/sync-android-assets.mjs",
     "android:build": "pnpm build && pnpm android:sync && node scripts/android-gradle.mjs assembleDebug",
     "android:publish": "pnpm android:build && node scripts/publish-android-update.mjs",
+    "cast:server": "node cast-server/src/server.js",
     "update:server": "docker compose -f update-server/docker-compose.yml up -d --build"
   },
   "dependencies": {

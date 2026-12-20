@@ -14,6 +14,12 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.ViewGroup;
+import android.widget.Toast;
+import androidx.core.content.ContextCompat;
+import com.chatdemo.app.airplay.capture.ProjectionPermissionManager;
+import com.chatdemo.app.airplay.model.CastingState;
+import com.chatdemo.app.airplay.model.CastingStatusBus;
+import com.chatdemo.app.airplay.service.ScreenCastingService;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -53,10 +59,14 @@ public class MainActivity extends Activity {
     private static final String START_URL = "https://" + APP_HOST + "/www/index.html";
     private static final int REQUEST_FILE_CHOOSER = 1001;
     private static final int REQUEST_AUDIO_PERMISSION = 1002;
+    private static final int REQUEST_SCREEN_CAPTURE = 1003;
+    private static final int REQUEST_CAST_NOTIFICATIONS = 1004;
 
     private WebView webView;
     private ValueCallback<Uri[]> fileChooserCallback;
     private PermissionRequest pendingAudioRequest;
+    private boolean pendingCastStart = false;
+    private boolean castRequestPending = false;
     private final ExecutorService updateExecutor = Executors.newSingleThreadExecutor();
     private volatile boolean updateDownloading = false;
 
@@ -89,6 +99,7 @@ public class MainActivity extends Activity {
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
 
         webView.addJavascriptInterface(new AppBridge(), "ChatDemoAndroid");
+        webView.addJavascriptInterface(new CastBridge(this), "ChatDemoCast");
         webView.setWebViewClient(new LocalAssetWebViewClient());
         webView.setWebChromeClient(new AppChromeClient());
         webView.setDownloadListener(
@@ -164,9 +175,91 @@ public class MainActivity extends Activity {
         super.onBackPressed();
     }
 
+    /** 申请通知权限与系统屏幕录制授权，再启动投屏前台服务 */
+    public void requestStartCasting() {
+        if (castRequestPending) {
+            return;
+        }
+        CastingState state = CastingStatusBus.INSTANCE.snapshot().getCastingState();
+        if (state != CastingState.IDLE && state != CastingState.ERROR) {
+            return;
+        }
+        castRequestPending = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+            pendingCastStart = true;
+            requestPermissions(
+                    new String[] {Manifest.permission.POST_NOTIFICATIONS},
+                    REQUEST_CAST_NOTIFICATIONS);
+            return;
+        }
+        launchProjectionRequest();
+    }
+
+    private void launchProjectionRequest() {
+        try {
+            ProjectionPermissionManager manager = new ProjectionPermissionManager(this);
+            startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE);
+        } catch (Throwable error) {
+            castRequestPending = false;
+            Toast.makeText(
+                            this,
+                            "无法打开系统投屏授权页面：" + error.getMessage(),
+                            Toast.LENGTH_LONG)
+                    .show();
+        }
+    }
+
+    public void sendCastingServiceAction(String action) {
+        runOnUiThread(
+                () -> {
+                    try {
+                        startService(
+                                new Intent(this, ScreenCastingService.class)
+                                        .setAction(action));
+                    } catch (Throwable error) {
+                        Toast.makeText(
+                                        this,
+                                        "服务未运行：" + error.getMessage(),
+                                        Toast.LENGTH_SHORT)
+                                .show();
+                    }
+                });
+    }
+
+    public void openOverlayPermissionSettings() {
+        try {
+            startActivity(
+                    new Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:" + getPackageName())));
+        } catch (Throwable ignored) {
+        }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_SCREEN_CAPTURE) {
+            castRequestPending = false;
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                Intent serviceIntent =
+                        new Intent(this, ScreenCastingService.class)
+                                .setAction(ScreenCastingService.ACTION_START)
+                                .putExtra(ScreenCastingService.EXTRA_RESULT_CODE, resultCode)
+                                .putExtra(ScreenCastingService.EXTRA_RESULT_DATA, data);
+                try {
+                    ContextCompat.startForegroundService(this, serviceIntent);
+                } catch (Throwable error) {
+                    CastBridge.publishError("启动投屏服务失败：" + error.getMessage());
+                    Toast.makeText(this, "启动投屏服务失败", Toast.LENGTH_LONG).show();
+                }
+            } else {
+                CastBridge.publishError("未获得系统屏幕录制授权，已取消");
+            }
+            return;
+        }
         if (requestCode != REQUEST_FILE_CHOOSER || fileChooserCallback == null) {
             return;
         }
@@ -190,15 +283,24 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(
             int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode != REQUEST_AUDIO_PERMISSION || pendingAudioRequest == null) {
+        if (requestCode == REQUEST_AUDIO_PERMISSION && pendingAudioRequest != null) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                pendingAudioRequest.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            } else {
+                pendingAudioRequest.deny();
+            }
+            pendingAudioRequest = null;
             return;
         }
-        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            pendingAudioRequest.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-        } else {
-            pendingAudioRequest.deny();
+        if (requestCode == REQUEST_CAST_NOTIFICATIONS && pendingCastStart) {
+            pendingCastStart = false;
+            if (grantResults.length == 0
+                    || grantResults[0] != PackageManager.PERMISSION_GRANTED) {
+                Toast.makeText(this, "未授予通知权限，通知栏控制可能不可见", Toast.LENGTH_LONG)
+                        .show();
+            }
+            launchProjectionRequest();
         }
-        pendingAudioRequest = null;
     }
 
     private PackageInfo packageInfo() {

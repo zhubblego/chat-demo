@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>投屏观看</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11zm20-7H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z" fill="currentColor"/>
+          </svg>
+        </span>
+        <span>投屏观看</span>
+      </div>
+      <div id="status-pill" class="status-pill status-idle">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="status-text">未连接</span>
+      </div>
+    </header>
+
+    <main id="stage" class="stage">
+      <section id="pairing-screen" class="pairing-screen">
+        <div class="pairing-card">
+          <div class="eyebrow">Windows · Chrome / Edge</div>
+          <h1>输入手机上的配对码</h1>
+          <p class="hint">
+            在 Android 应用打开「投屏」并点击「开始投屏」，确认系统屏幕录制授权后，把手机上显示的 6 位一次性配对码填在下面。
+            每次配对码只使用一次，过期后手机会自动刷新。
+          </p>
+          <form id="pair-form" class="pair-form" autocomplete="off">
+            <input
+              id="pair-code"
+              class="code-input"
+              inputmode="numeric"
+              pattern="[0-9]{6}"
+              maxlength="6"
+              placeholder="000000"
+              aria-label="6 位配对码"
+              required
+            >
+            <button id="connect-button" class="primary" type="submit">连接设备</button>
+          </form>
+          <p id="pair-error" class="error-text" role="alert"></p>
+          <div class="tips">
+            <p>画面通过 WebRTC 在局域网内点对点传输，使用 DTLS-SRTP 加密，无需安装浏览器插件。</p>
+            <p>受 DRM 保护的页面在手机上会显示黑屏，本页面不会尝试绕过系统限制。</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="video-area" class="video-area hidden">
+        <video id="screen" autoplay playsinline muted></video>
+        <div id="overlay" class="overlay hidden" role="status" aria-live="polite">
+          <div id="overlay-spinner" class="spinner hidden" aria-hidden="true"></div>
+          <div id="overlay-text" class="overlay-text">正在连接…</div>
+        </div>
+        <div id="stats" class="stats" aria-label="实时统计">
+          <div class="stat">
+            <span>状态</span>
+            <strong id="stat-state">等待设备</strong>
+          </div>
+          <div class="stat">
+            <span>分辨率</span>
+            <strong id="stat-resolution">—</strong>
+          </div>
+          <div class="stat">
+            <span>帧率</span>
+            <strong id="stat-fps">—</strong>
+          </div>
+          <div class="stat">
+            <span>码率</span>
+            <strong id="stat-bitrate">—</strong>
+          </div>
+          <div class="stat">
+            <span>往返延迟</span>
+            <strong id="stat-rtt">—</strong>
+          </div>
+          <div class="stat">
+            <span>链路</span>
+            <strong id="stat-ice">—</strong>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="controls">
+      <div class="device-meta">
+        <span id="device-name">未连接设备</span>
+        <span id="session-meta" class="mono"></span>
+      </div>
+      <div class="button-row">
+        <button id="fullscreen-button" class="ghost" type="button" disabled>全屏</button>
+        <button id="reconnect-button" class="ghost" type="button" disabled>重新连接</button>
+        <button id="disconnect-button" class="danger hidden" type="button">断开</button>
+      </div>
+    </footer>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>
