@@ -4,13 +4,13 @@
   flex-shrink: 0;
   box-sizing: border-box;
   height: 60px;
-  padding: 12px 10px 4px;
+  padding: 12px 170px 4px 10px;
 }
 
 .title {
   flex: 1;
   min-width: 0;
-  margin: 0 12px;
+  margin: 0 8px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;

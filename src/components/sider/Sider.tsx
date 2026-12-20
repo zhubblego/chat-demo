@@ -1,21 +1,18 @@
-import clsx from 'clsx'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
-import { IconPanelLeftOutline16, IconSettingsOutline16, NewChatIcon } from '../base/icons.js'
+import { IconCloseOutline16 } from '../base/icons.js'
 import { groupSessions } from '../../services/chat/sessionGroups.js'
-import { newChat, removeSession, useChatStore } from '../../services/chat/store.js'
+import { removeSession, useChatStore } from '../../services/chat/store.js'
 import type { SessionSummary } from '../../services/chat/types.js'
 import { Button } from '../base/Button.js'
 import { IconButton } from '../base/IconButton.js'
 import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
-import { openSettings } from '../settings/settingsDialogState.js'
-import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
 import { SessionItem } from './SessionItem.js'
 import styles from './Sider.module.css'
 
-/** 展开的侧边栏：名称与收起按钮、开启新对话、按时间分组的会话列表、底部设置；移动端放在抽屉里，收起按钮关闭抽屉 */
-export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
+/** 右上角「历史」按钮打开：从底部向上弹出的历史对话面板 */
+export const HistoryPanel = ({ open, onClose }: { open: boolean; onClose: () => void }) => {
   const t = useTranslate()
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
@@ -25,6 +22,9 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const [deletePending, setDeletePending] = useState(false)
 
   useEffect(() => {
+    if (!open) {
+      return
+    }
     let timer: ReturnType<typeof setTimeout>
     const refresh = () => {
       clearTimeout(timer)
@@ -46,64 +46,69 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
       document.removeEventListener('visibilitychange', onVisibilityChange)
       window.removeEventListener('focus', refresh)
     }
-  }, [])
+  }, [open])
+
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !deleting) {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, deleting, onClose])
+
+  if (!open) {
+    return null
+  }
 
   return (
-    <div className={clsx(styles.sider, mobile && styles.mobile)}>
-      <div className={styles.top}>
-        <div className={styles.appName}>{t('appName')}</div>
-        {mobile ? (
+    <div className={styles.historyOverlay}>
+      <div className={styles.historyBackdrop} onClick={onClose} />
+      <section
+        className={styles.historyPanel}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('historyTitle')}
+      >
+        <div className={styles.historyHeader}>
+          <div className={styles.historyHeaderText}>
+            <span className={styles.historyBrand}>{t('appName')}</span>
+            <span className={styles.historyTitle}>{t('historyTitle')}</span>
+          </div>
           <IconButton
             size="m"
-            icon={<IconPanelLeftOutline16 />}
-            tooltip={t('collapseSiderbarButton')}
-            tooltipPlacement="bottom"
-            onClick={closeMobileSider}
+            icon={<IconCloseOutline16 />}
+            tooltip={t('close')}
+            onClick={onClose}
           />
-        ) : null}
-      </div>
-      {mobile ? (
-        <button
-          type="button"
-          className={styles.newChat}
-          onClick={() => {
-            newChat()
-            closeMobileSider()
-          }}
-        >
-          <span className={styles.newChatIcon}>
-            <NewChatIcon />
-          </span>
-          {t('newChat')}
-        </button>
-      ) : null}
-      <div className={styles.listWrap}>
-        <div className={styles.list}>
-          {groups.map((group) => (
-            <div key={group.key} className={styles.section}>
-              <div className={styles.sectionHeader}>{group.label}</div>
-              {group.sessions.map((session) => (
-                <SessionItem
-                  key={session.id}
-                  session={session}
-                  active={session.id === activeId}
-                  onDelete={() => setDeleting(session)}
-                />
-              ))}
-            </div>
-          ))}
         </div>
-      </div>
-      {mobile ? (
-        <div className={styles.bottom}>
-          <button type="button" className={styles.settings} onClick={() => openSettings('general')}>
-            <span className={styles.settingsIcon}>
-              <IconSettingsOutline16 />
-            </span>
-            <span className={styles.settingsLabel}>{t('settings')}</span>
-          </button>
+        <div className={styles.listWrap}>
+          <div className={styles.list}>
+            {groups.length === 0 ? (
+              <p className={styles.historyEmpty}>{t('historyEmpty')}</p>
+            ) : (
+              groups.map((group) => (
+                <div key={group.key} className={styles.section}>
+                  <div className={styles.sectionHeader}>{group.label}</div>
+                  {group.sessions.map((session) => (
+                    <SessionItem
+                      key={session.id}
+                      session={session}
+                      active={session.id === activeId}
+                      onSelect={onClose}
+                      onDelete={() => setDeleting(session)}
+                    />
+                  ))}
+                </div>
+              ))
+            )}
+          </div>
         </div>
-      ) : null}
+      </section>
       {deleting ? (
         <Modal
           title={t('deleteSessionModalContentTitle')}
@@ -142,21 +147,5 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
         </Modal>
       ) : null}
     </div>
-  )
-}
-
-/** 移动端抽屉：浮在页面上方，点空白区域关闭。 */
-export const MobileSider = () => {
-  const open = useMobileSider((state) => state.open)
-  if (!open) {
-    return null
-  }
-  return (
-    <>
-      <div className={styles.drawerMask} onClick={closeMobileSider} />
-      <div className={styles.drawer}>
-        <Sider mobile />
-      </div>
-    </>
   )
 }

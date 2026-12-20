@@ -1,10 +1,11 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslate } from '../i18n/index.js'
 import { useSettings } from '../services/settings.js'
 import { useIsMobile, useMobileViewport, usePreventPageScroll } from './viewport.js'
 import {
   bindChatPersistence,
   initChat,
+  newChat,
   retrySaveSessions,
   selectSession,
   useChatStore,
@@ -21,17 +22,16 @@ import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
 import { Button } from '../components/base/Button.js'
 import { stopReadAloud } from '../services/speech/readAloud.js'
+import { IconHistoryOutline16, NewChatIcon } from '../components/base/icons.js'
 import { SideToolbar } from '../components/sider/CollapsedSider.js'
-import { closeMobileSider } from '../components/sider/mobileSiderState.js'
-import { MobileSider, Sider } from '../components/sider/Sider.js'
+import { HistoryPanel } from '../components/sider/Sider.js'
 import styles from './App.module.css'
 
 export const App = () => {
   const t = useTranslate()
   const isMobile = useIsMobile()
   const locale = useSettings((state) => state.locale)
-  // 移动端侧边栏以独立抽屉管理开合状态
-  const siderCollapsed = useSettings((state) => state.siderCollapsed) && !isMobile
+  const [historyOpen, setHistoryOpen] = useState(false)
   const ready = useChatStore((state) => state.ready)
   const initError = useChatStore((state) => state.initError)
   const saveError = useChatStore((state) => Object.values(state.sessionSaveErrors).some(Boolean))
@@ -64,8 +64,6 @@ export const App = () => {
   useEffect(closeSearchPanel, [activeId])
   // 切换会话时停止朗读
   useEffect(stopReadAloud, [activeId])
-  // 移动端选中会话、切换布局后收起抽屉
-  useEffect(closeMobileSider, [activeId, isMobile])
 
   useEffect(() => {
     void initChat()
@@ -77,7 +75,6 @@ export const App = () => {
     <>
       <div ref={frameRef} className={styles.frame}>
         <SideToolbar />
-        {isMobile ? <MobileSider /> : siderCollapsed ? null : <Sider />}
         <main className={styles.main}>
           {saveError ? (
             <div className={styles.saveError} role="alert">
@@ -92,6 +89,27 @@ export const App = () => {
               </Button>
             </div>
           ) : null}
+          <div className={styles.topActions}>
+            <button
+              type="button"
+              className={styles.topActionButton}
+              onClick={() => setHistoryOpen(true)}
+            >
+              <IconHistoryOutline16 />
+              <span>{t('historyTitle')}</span>
+            </button>
+            <button
+              type="button"
+              className={styles.topActionButton}
+              onClick={() => {
+                newChat()
+                setHistoryOpen(false)
+              }}
+            >
+              <NewChatIcon />
+              <span>{t('newChatAction')}</span>
+            </button>
+          </div>
           <div className={styles.content}>
             {!ready || (activeId !== null && !session) ? (
               <div className={styles.loadingView}>
@@ -126,6 +144,7 @@ export const App = () => {
             )}
           </div>
         </main>
+        <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} />
         <SearchPanel />
       </div>
       <SettingsDialog />
