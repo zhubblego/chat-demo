@@ -141,10 +141,26 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
+        if (webView == null) {
+            super.onBackPressed();
+            return;
+        }
+        if (webView.canGoBack()) {
             webView.goBack();
             return;
         }
+        // 页面处理返回：对话页回到会话首屏并消费，首屏交还系统最小化应用
+        webView.evaluateJavascript(
+                "(function(){try{return typeof window.__chatDemoHandleBack==='function'&&window.__chatDemoHandleBack()===true}catch(e){return false}})()",
+                value -> {
+                    if ("true".equals(value)) {
+                        return;
+                    }
+                    runOnUiThread(this::dispatchSystemBack);
+                });
+    }
+
+    private void dispatchSystemBack() {
         super.onBackPressed();
     }
 

@@ -29,6 +29,8 @@ interface ChatDemoUpdateCallbacks {
 interface Window {
   ChatDemoAndroid?: ChatDemoAndroidBridge
   __chatDemoUpdate?: ChatDemoUpdateCallbacks
+  /** 安卓返回键/左边缘返回手势交给页面处理，返回 true 表示已消费 */
+  __chatDemoHandleBack?: () => boolean
 }
 
 /** piper-tts-web 没有自带类型声明，只声明本地语音用到的部分 */

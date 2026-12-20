@@ -22,9 +22,16 @@ import { onUploadNotice } from '../services/attachments.js'
 import { Button } from '../components/base/Button.js'
 import { stopReadAloud } from '../services/speech/readAloud.js'
 import { MobileBottomBar, SideToolbar } from '../components/sider/CollapsedSider.js'
-import { closeHistory, openHistory, useHistoryPanel } from '../components/sider/historyPanelState.js'
+import {
+  closeHistory,
+  openHistory,
+  useHistoryPanel,
+} from '../components/sider/historyPanelState.js'
 import { HistoryView } from '../components/sider/Sider.js'
 import styles from './App.module.css'
+
+/** 从屏幕最左边缘起滑的判定宽度（CSS px） */
+const EDGE_SWIPE_WIDTH = 28
 
 export const App = () => {
   const t = useTranslate()
@@ -52,18 +59,18 @@ export const App = () => {
 
   usePreventPageScroll(isMobile)
 
-  // 移动端对话页右滑返回会话首屏
+  // 移动端对话页从最左边缘右滑返回会话首屏
   const handleMainTouchStart = (event: TouchEvent<HTMLElement>) => {
     if (!isMobile || historyOpen) {
-      return
-    }
-    const target = event.target as HTMLElement | null
-    if (target?.closest('textarea, input, select, [contenteditable="true"], [role="dialog"]')) {
       touchStartRef.current = null
       return
     }
     const touch = event.touches[0]
-    touchStartRef.current = touch ? { x: touch.clientX, y: touch.clientY } : null
+    if (!touch || touch.clientX > EDGE_SWIPE_WIDTH) {
+      touchStartRef.current = null
+      return
+    }
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY }
   }
 
   const handleMainTouchEnd = (event: TouchEvent<HTMLElement>) => {
@@ -78,7 +85,7 @@ export const App = () => {
     }
     const dx = touch.clientX - start.x
     const dy = touch.clientY - start.y
-    if (dx > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+    if (dx > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
       openHistory()
     }
   }
@@ -90,6 +97,23 @@ export const App = () => {
   useEffect(() => {
     document.documentElement.lang = locale
   }, [locale])
+
+  // 安卓左边缘返回手势/返回键：对话页回到会话首屏，首屏则交还系统最小化
+  useEffect(() => {
+    const handleBack = () => {
+      if (useHistoryPanel.getState().open) {
+        return false
+      }
+      openHistory()
+      return true
+    }
+    window.__chatDemoHandleBack = handleBack
+    return () => {
+      if (window.__chatDemoHandleBack === handleBack) {
+        delete window.__chatDemoHandleBack
+      }
+    }
+  }, [])
 
   // 文件数、存储空间达到上限时，附件上只显示「上传失败」，原因用 toast 说明
   useEffect(() => onUploadNotice(showToast), [])
