@@ -293,7 +293,7 @@ public class MainActivity extends Activity {
     private void launchAssistantProjection() {
         try {
             ProjectionPermissionManager manager = new ProjectionPermissionManager(this);
-            startActivityForResult(manager.createFullScreenCaptureIntent(), REQUEST_ASSISTANT_CAPTURE);
+            startActivityForResult(manager.createUserChoiceCaptureIntent(), REQUEST_ASSISTANT_CAPTURE);
         } catch (Throwable error) {
             pendingAssistantConfig = null;
             pendingAssistantStart = false;

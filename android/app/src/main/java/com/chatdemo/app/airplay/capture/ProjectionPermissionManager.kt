@@ -19,10 +19,10 @@ class ProjectionPermissionManager(
 
     fun createScreenCaptureIntent(): Intent = manager.createScreenCaptureIntent()
 
-    /** 助手需要整屏采集，Android 14+ 明确请求默认显示屏 */
-    fun createFullScreenCaptureIntent(): Intent =
+    /** 助手支持单应用或整屏共享：Android 14+ 由用户在系统弹窗选择共享范围 */
+    fun createUserChoiceCaptureIntent(): Intent =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForUserChoice())
         } else {
             manager.createScreenCaptureIntent()
         }

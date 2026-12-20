@@ -7,10 +7,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
-import android.media.projection.MediaProjectionManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -186,6 +186,9 @@ class AssistantService : Service() {
                     }
                 },
                 onDisplayChanged = { mainHandler.post { handleDisplayChanged() } },
+                onCapturedContentVisibilityChanged = { visible ->
+                    mainHandler.post { handleCapturedContentVisibilityChanged(visible) }
+                },
             )
         if (!manager.start(resultCode, resultData)) {
             releaseProjectionSession(resultCode, resultData)
@@ -431,8 +434,26 @@ class AssistantService : Service() {
             CaptureResult.NoFreshFrame -> "无法获取新的屏幕画面，请重试"
             CaptureResult.InvalidSize -> "当前屏幕尺寸无效，无法截图"
             CaptureResult.SecureOrBlackFrame -> "当前应用不允许截屏或暂时无法获取画面"
+            CaptureResult.CapturedContentHidden -> "共享应用当前不在前台，请切回共享应用"
             is CaptureResult.Failed -> "截图失败：${result.reason}"
         }
+
+    private fun handleCapturedContentVisibilityChanged(visible: Boolean) {
+        if (!running) return
+        if (!visible) {
+            overlay?.closeEditor()
+            editorFrame = null
+            currentFrame = null
+            humanAnnotationsJson = "[]"
+            hasAiAnnotations = false
+            overlay?.clearAiOverlay()
+            publishState(phase = "ready", message = "共享应用不在前台")
+            overlay?.setStatus("共享应用不在前台，请切回共享应用", 3000)
+        } else {
+            publishState(phase = phase, message = "共享应用已回到前台")
+            overlay?.setStatus("共享应用已回到前台", 1500)
+        }
+    }
 
     private fun handleDisplayChanged() {
         if (!running) return

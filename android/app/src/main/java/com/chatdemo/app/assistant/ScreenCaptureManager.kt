@@ -37,6 +37,8 @@ sealed interface CaptureResult {
 
     data object SecureOrBlackFrame : CaptureResult
 
+    data object CapturedContentHidden : CaptureResult
+
     data class Failed(
         val reason: String,
     ) : CaptureResult
@@ -79,6 +81,7 @@ class ScreenCaptureManager(
     context: Context,
     private val onProjectionStopped: () -> Unit,
     private val onDisplayChanged: () -> Unit,
+    private val onCapturedContentVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(appContext.mainLooper)
@@ -109,12 +112,21 @@ class ScreenCaptureManager(
     private val pendingLock = Any()
     private var pending: PendingCapture? = null
     private var released = false
+    @Volatile private var capturedContentVisible = true
 
     private val projectionCallback =
         object : MediaProjection.Callback() {
             override fun onStop() {
                 mainHandler.post {
                     if (!released) onProjectionStopped()
+                }
+            }
+
+            override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+                mainHandler.post {
+                    if (released) return@post
+                    capturedContentVisible = isVisible
+                    onCapturedContentVisibilityChanged(isVisible)
                 }
             }
         }
@@ -141,6 +153,7 @@ class ScreenCaptureManager(
         if (resultCode != Activity.RESULT_OK) return false
         if (isActive || projection != null) release()
         released = false
+        capturedContentVisible = true
         return try {
             val manager =
                 appContext.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -182,6 +195,10 @@ class ScreenCaptureManager(
     ) {
         if (!isActive) {
             callback(CaptureResult.PermissionLost)
+            return
+        }
+        if (!capturedContentVisible) {
+            callback(CaptureResult.CapturedContentHidden)
             return
         }
         val request = PendingCapture(minTimestampNs, timeoutMs, callback)
