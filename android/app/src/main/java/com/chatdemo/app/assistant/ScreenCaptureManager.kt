@@ -125,10 +125,13 @@ class ScreenCaptureManager(
             }
 
             override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+                synchronized(pendingLock) {
+                    if (capturedContentVisible == isVisible) return
+                    capturedContentVisible = isVisible
+                }
                 AssistantLogger.info("Capture", "captured content visibility=$isVisible")
                 mainHandler.post {
                     if (released) return@post
-                    capturedContentVisible = isVisible
                     onCapturedContentVisibilityChanged(isVisible)
                 }
             }
@@ -182,7 +185,7 @@ class ScreenCaptureManager(
             registerDisplayListener()
             AssistantLogger.info(
                 "Capture",
-                "capture started ${width}x${height} dpi=$densityDpi rotation=$rotation",
+                "capture started ${width}x$height dpi=$densityDpi rotation=$rotation",
             )
             true
         } catch (t: Throwable) {
@@ -369,29 +372,53 @@ class ScreenCaptureManager(
         if (w == width && h == height && r == rotation) return
         AssistantLogger.info(
             "Capture",
-            "display changed ${width}x${height} rotation=$rotation -> ${w}x${h} rotation=$r",
+            "display changed ${width}x$height rotation=$rotation -> ${w}x$h rotation=$r",
         )
         try {
+            val handler = captureHandler ?: return
+            val display = virtualDisplay ?: return
+            val oldReader = imageReader
+            val newReader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
+            newReader.setOnImageAvailableListener({ reader ->
+                val image =
+                    try {
+                        reader.acquireLatestImage()
+                    } catch (_: Throwable) {
+                        null
+                    } ?: return@setOnImageAvailableListener
+                try {
+                    handleImage(image)
+                } finally {
+                    try {
+                        image.close()
+                    } catch (_: Throwable) {
+                    }
+                }
+            }, handler)
+            // Android 14+ 禁止对同一个 MediaProjection 再次调用 createVirtualDisplay；
+            // 与 WebRTC ScreenCapturerAndroid 一致，旋转时 resize 并切换 Surface。
+            display.resize(w, h, dpi)
+            display.setSurface(newReader.surface)
+            imageReader = newReader
             width = w
             height = h
             densityDpi = dpi
             rotation = r
-            val oldDisplay = virtualDisplay
-            val oldReader = imageReader
-            virtualDisplay = null
-            imageReader = null
             try {
-                oldDisplay?.release()
+                oldReader?.setOnImageAvailableListener(null, null)
             } catch (_: Throwable) {
             }
             try {
                 oldReader?.close()
             } catch (_: Throwable) {
             }
-            createCapturePipeline()
+            AssistantLogger.info(
+                "Capture",
+                "capture resized to ${w}x$h rotation=$r (reused MediaProjection)",
+            )
             onDisplayChanged()
         } catch (t: Throwable) {
-            AssistantLogger.error("Capture", "display change capture rebuild failed", t)
+            AssistantLogger.error("Capture", "display change resize failed", t)
             onDisplayChanged()
         }
     }
