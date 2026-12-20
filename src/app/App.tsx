@@ -21,8 +21,7 @@ import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
 import { Button } from '../components/base/Button.js'
 import { stopReadAloud } from '../services/speech/readAloud.js'
-import { MobileSidebar, SideToolbar } from '../components/sider/CollapsedSider.js'
-import { openMobileSider, useMobileSider } from '../components/sider/mobileSiderState.js'
+import { SideToolbar } from '../components/sider/CollapsedSider.js'
 import { closeHistory, useHistoryPanel } from '../components/sider/historyPanelState.js'
 import { HistoryPanel } from '../components/sider/Sider.js'
 import styles from './App.module.css'
@@ -71,89 +70,10 @@ export const App = () => {
     ensureModelSelection()
   }, [])
 
-  // 移动端从屏幕左侧边缘向右滑动唤出左侧工具条
-  useEffect(() => {
-    if (!isMobile) {
-      return
-    }
-    let startX = 0
-    let startY = 0
-    let tracking = false
-    const onPointerDown = (event: PointerEvent) => {
-      if (
-        !event.isPrimary ||
-        event.button !== 0 ||
-        event.clientX > 32 ||
-        useMobileSider.getState().open
-      ) {
-        return
-      }
-      tracking = true
-      startX = event.clientX
-      startY = event.clientY
-    }
-    const onPointerMove = (event: PointerEvent) => {
-      if (!tracking) {
-        return
-      }
-      const dx = event.clientX - startX
-      const dy = event.clientY - startY
-      if (dx > 36 && Math.abs(dy) <= Math.abs(dx)) {
-        tracking = false
-        openMobileSider()
-      }
-    }
-    const stopTracking = () => {
-      tracking = false
-    }
-    const onTouchStart = (event: TouchEvent) => {
-      if (event.touches.length !== 1) {
-        return
-      }
-      const touch = event.touches[0]
-      if (touch.clientX > 32 || useMobileSider.getState().open) {
-        return
-      }
-      tracking = true
-      startX = touch.clientX
-      startY = touch.clientY
-    }
-    const onTouchMove = (event: TouchEvent) => {
-      if (!tracking || event.touches.length !== 1) {
-        return
-      }
-      const touch = event.touches[0]
-      const dx = touch.clientX - startX
-      const dy = touch.clientY - startY
-      if (dx > 36 && Math.abs(dy) <= Math.abs(dx)) {
-        tracking = false
-        openMobileSider()
-      }
-    }
-    window.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('pointermove', onPointerMove)
-    window.addEventListener('pointerup', stopTracking)
-    window.addEventListener('pointercancel', stopTracking)
-    window.addEventListener('touchstart', onTouchStart, { passive: true })
-    window.addEventListener('touchmove', onTouchMove, { passive: true })
-    window.addEventListener('touchend', stopTracking, { passive: true })
-    window.addEventListener('touchcancel', stopTracking, { passive: true })
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('pointermove', onPointerMove)
-      window.removeEventListener('pointerup', stopTracking)
-      window.removeEventListener('pointercancel', stopTracking)
-      window.removeEventListener('touchstart', onTouchStart)
-      window.removeEventListener('touchmove', onTouchMove)
-      window.removeEventListener('touchend', stopTracking)
-      window.removeEventListener('touchcancel', stopTracking)
-    }
-  }, [isMobile])
-
   return (
     <>
       <div ref={frameRef} className={styles.frame}>
-        {isMobile ? <MobileSidebar /> : <SideToolbar />}
+        <SideToolbar />
         <main className={styles.main}>
           {saveError ? (
             <div className={styles.saveError} role="alert">
