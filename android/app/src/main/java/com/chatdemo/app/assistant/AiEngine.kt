@@ -111,6 +111,7 @@ class AiEngine(
         allowAnnotations: Boolean,
     ): AiResult {
         val cleanDataUrl = ScreenCaptureManager.bitmapToJpegDataUrl(cleanBitmap)
+        AssistantLogger.info("AI", "clean image data url chars=${cleanDataUrl.length} original=${cleanBitmap.width}x${cleanBitmap.height}")
         val humanJson = humanAnnotationsJson?.trim().orEmpty().ifEmpty { "[]" }
         val userPrompt =
             buildString {

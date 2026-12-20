@@ -141,7 +141,7 @@ object AssistantConversationStore {
         if (conversationId == null || messageId == null) return false
         return try {
             val out = ByteArrayOutputStream()
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)) return false
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)) return false
             val bytes = out.toByteArray()
             if (bytes.isEmpty()) return false
             val filename = "${safeName(conversationId)}_${safeName(messageId)}.jpg"

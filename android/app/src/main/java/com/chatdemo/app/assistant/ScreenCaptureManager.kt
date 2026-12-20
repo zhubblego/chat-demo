@@ -109,6 +109,8 @@ class ScreenCaptureManager(
     ) {
         val startedNs: Long = System.nanoTime()
         var timeoutRunnable: Runnable? = null
+        var nudgeRunnable: Runnable? = null
+        var nudged: Boolean = false
     }
 
     private val pendingLock = Any()
@@ -248,9 +250,28 @@ class ScreenCaptureManager(
         synchronized(pendingLock) {
             pending?.let { old ->
                 old.timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+                old.nudgeRunnable?.let { mainHandler.removeCallbacks(it) }
             }
             pending = request
         }
+        val nudge =
+            Runnable {
+                val shouldNudge =
+                    synchronized(pendingLock) {
+                        if (pending === request && !request.nudged) {
+                            request.nudged = true
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                if (shouldNudge) {
+                    AssistantLogger.info("Capture", "no fresh frame after 180ms, resetting capture surface to force refresh")
+                    resetCaptureSurface(width, height, densityDpi)
+                }
+            }
+        request.nudgeRunnable = nudge
+        mainHandler.postDelayed(nudge, 180L)
         val timeout =
             Runnable {
                 val timedOut =
@@ -263,6 +284,7 @@ class ScreenCaptureManager(
                         }
                     }
                 if (timedOut) {
+                    request.nudgeRunnable?.let { mainHandler.removeCallbacks(it) }
                     if (!request.retried) {
                         val resized = refreshDisplayIfNeeded()
                         if (resized) {
@@ -391,6 +413,7 @@ class ScreenCaptureManager(
                 }
             } ?: return
         request.timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        request.nudgeRunnable?.let { mainHandler.removeCallbacks(it) }
         val result = convertImage(image)
         mainHandler.post { request.callback(result) }
     }
@@ -565,6 +588,7 @@ class ScreenCaptureManager(
         synchronized(pendingLock) {
             pending?.let { old ->
                 old.timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+                old.nudgeRunnable?.let { mainHandler.removeCallbacks(it) }
                 pending = null
                 mainHandler.post { old.callback(CaptureResult.PermissionLost) }
             }
@@ -604,8 +628,8 @@ class ScreenCaptureManager(
     companion object {
         fun bitmapToJpegDataUrl(
             bitmap: Bitmap,
-            maxSide: Int = 1280,
-            quality: Int = 82,
+            maxSide: Int = 2560,
+            quality: Int = 90,
         ): String {
             val longest = maxOf(bitmap.width, bitmap.height)
             val scaled =

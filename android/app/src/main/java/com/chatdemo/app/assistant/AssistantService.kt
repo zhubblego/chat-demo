@@ -304,7 +304,7 @@ class AssistantService : Service() {
                             publishState(phase = "annotating", message = "请在截图上标注")
                             overlay?.setStatus(null)
                             overlay?.openEditor(
-                                imageDataUrl = bitmapToDataUrl(frame.bitmap, 86),
+                                imageDataUrl = bitmapToDataUrl(frame.bitmap, 90),
                                 frameMetaJson = frame.meta.toJson().toString(),
                                 annotationsJson = "[]",
                                 question = "",
