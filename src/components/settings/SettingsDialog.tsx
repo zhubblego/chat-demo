@@ -1,5 +1,11 @@
 import clsx from 'clsx'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react'
 import {
   IconDarkOutline16,
   IconDataOutline16,
@@ -70,6 +76,113 @@ const SettingsContent = ({
   const historyDelete = useHistoryDelete()
   const replacingHistory = useChatStore((state) => state.importingHistory)
   const historyBusy = historyImport.busy || historyDelete.busy || replacingHistory
+  const contentRef = useRef<HTMLDivElement>(null)
+  const contentBodyRef = useRef<HTMLDivElement>(null)
+  const [scrollbar, setScrollbar] = useState({ visible: false, thumbTop: 0, thumbHeight: 0 })
+  const scrollDragRef = useRef<{ startY: number; startScroll: number; thumbHeight: number } | null>(
+    null
+  )
+
+  useEffect(() => {
+    const el = contentRef.current
+    if (!el) {
+      return
+    }
+    const update = () => {
+      const clientHeight = el.clientHeight
+      const scrollHeight = el.scrollHeight
+      if (clientHeight <= 0 || scrollHeight <= clientHeight + 1) {
+        setScrollbar((previous) =>
+          previous.visible ? { visible: false, thumbTop: 0, thumbHeight: 0 } : previous
+        )
+        return
+      }
+      const thumbHeight = Math.max(32, Math.round((clientHeight * clientHeight) / scrollHeight))
+      const maxScroll = scrollHeight - clientHeight
+      const maxTop = clientHeight - thumbHeight
+      const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, el.scrollTop / maxScroll)) : 0
+      const thumbTop = Math.round(ratio * maxTop)
+      setScrollbar((previous) =>
+        previous.visible &&
+        previous.thumbTop === thumbTop &&
+        previous.thumbHeight === thumbHeight
+          ? previous
+          : { visible: true, thumbTop, thumbHeight }
+      )
+    }
+    update()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    observer?.observe(el)
+    if (contentBodyRef.current) {
+      observer?.observe(contentBodyRef.current)
+    }
+    el.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    return () => {
+      observer?.disconnect()
+      el.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [section])
+
+  const handleThumbPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const el = contentRef.current
+    if (!el) {
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    scrollDragRef.current = {
+      startY: event.clientY,
+      startScroll: el.scrollTop,
+      thumbHeight: scrollbar.thumbHeight,
+    }
+  }
+
+  const handleThumbPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = scrollDragRef.current
+    const el = contentRef.current
+    if (!drag || !el) {
+      return
+    }
+    const maxScroll = el.scrollHeight - el.clientHeight
+    const movable = el.clientHeight - drag.thumbHeight
+    if (maxScroll <= 0 || movable <= 0) {
+      return
+    }
+    const next = drag.startScroll + ((event.clientY - drag.startY) / movable) * maxScroll
+    el.scrollTop = Math.min(maxScroll, Math.max(0, next))
+  }
+
+  const handleThumbPointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    scrollDragRef.current = null
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+  }
+
+  const handleTrackPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) {
+      return
+    }
+    const el = contentRef.current
+    if (!el) {
+      return
+    }
+    const rect = event.currentTarget.getBoundingClientRect()
+    const maxScroll = el.scrollHeight - el.clientHeight
+    const movable = rect.height - scrollbar.thumbHeight
+    if (maxScroll <= 0 || movable <= 0) {
+      return
+    }
+    const ratio = Math.min(
+      1,
+      Math.max(0, (event.clientY - rect.top - scrollbar.thumbHeight / 2) / movable)
+    )
+    el.scrollTop = ratio * maxScroll
+  }
+
   return (
     <>
       <Modal
@@ -99,39 +212,58 @@ const SettingsContent = ({
             </button>
           ))}
         </div>
-        <div role="tabpanel" className={styles.content}>
-          {section === 'general' ? (
-            <>
-              <ThemeSetting />
-              <LocaleSetting />
-              <TtsVoiceSetting />
-              <LocationSetting />
-              <HttpProxySetting />
-              <UpdateSetting />
-            </>
-          ) : section === 'models' ? (
-            <ModelProviderSection />
-          ) : (
-            <>
-              <ImportHistory historyImport={historyImport} disabled={historyBusy} />
-              <ExportHistory disabled={historyBusy} />
-              <SettingCell
-                label={t('deleteAllSessions')}
-                status={null}
-                action={
-                  <Button
-                    variant="dangerOutlined"
-                    size="m"
-                    className={styles.cellButton}
-                    disabled={historyBusy}
-                    onClick={historyDelete.open}
-                  >
-                    {t('delete')}
-                  </Button>
-                }
+        <div className={styles.contentWrap}>
+          <div ref={contentRef} role="tabpanel" className={styles.content}>
+            <div ref={contentBodyRef} className={styles.contentBody}>
+              {section === 'general' ? (
+                <>
+                  <ThemeSetting />
+                  <LocaleSetting />
+                  <TtsVoiceSetting />
+                  <LocationSetting />
+                  <HttpProxySetting />
+                  <UpdateSetting />
+                </>
+              ) : section === 'models' ? (
+                <ModelProviderSection />
+              ) : (
+                <>
+                  <ImportHistory historyImport={historyImport} disabled={historyBusy} />
+                  <ExportHistory disabled={historyBusy} />
+                  <SettingCell
+                    label={t('deleteAllSessions')}
+                    status={null}
+                    action={
+                      <Button
+                        variant="dangerOutlined"
+                        size="m"
+                        className={styles.cellButton}
+                        disabled={historyBusy}
+                        onClick={historyDelete.open}
+                      >
+                        {t('delete')}
+                      </Button>
+                    }
+                  />
+                </>
+              )}
+            </div>
+          </div>
+          {scrollbar.visible ? (
+            <div className={styles.scrollTrack} onPointerDown={handleTrackPointerDown}>
+              <div
+                className={styles.scrollThumb}
+                style={{
+                  top: `${String(scrollbar.thumbTop)}px`,
+                  height: `${String(scrollbar.thumbHeight)}px`,
+                }}
+                onPointerDown={handleThumbPointerDown}
+                onPointerMove={handleThumbPointerMove}
+                onPointerUp={handleThumbPointerEnd}
+                onPointerCancel={handleThumbPointerEnd}
               />
-            </>
-          )}
+            </div>
+          ) : null}
         </div>
       </Modal>
       {historyImport.file ? <ImportConfirm historyImport={historyImport} /> : null}
@@ -555,11 +687,7 @@ const UpdateSetting = () => {
             disabled={update ? downloadBusy : checkBusy}
             onClick={update ? startDownload : check}
           >
-            {update
-              ? t('updateDownload')
-              : checkBusy
-                ? t('checkingUpdate')
-                : t('checkUpdate')}
+            {update ? t('updateDownload') : checkBusy ? t('checkingUpdate') : t('checkUpdate')}
           </Button>
         }
       />

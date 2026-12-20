@@ -4,7 +4,11 @@ declare const styles: {
   readonly navigation: string
   readonly navItem: string
   readonly navItemActive: string
+  readonly contentWrap: string
   readonly content: string
+  readonly contentBody: string
+  readonly scrollTrack: string
+  readonly scrollThumb: string
   readonly cell: string
   readonly row: string
   readonly text: string
