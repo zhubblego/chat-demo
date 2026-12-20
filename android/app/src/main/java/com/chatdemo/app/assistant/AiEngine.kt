@@ -102,59 +102,6 @@ class AiEngine(
         }
     }
 
-    private data class ImageTile(
-        val dataUrl: String,
-        val offsetY: Double,
-        val heightFraction: Double,
-        val tileWidth: Int,
-        val tileHeight: Int,
-    )
-
-    private data class TileSpec(
-        val offsetY: Double,
-        val heightFraction: Double,
-        val tileWidth: Int,
-        val tileHeight: Int,
-    )
-
-    private fun splitIntoTiles(bitmap: Bitmap): List<ImageTile> {
-        val width = bitmap.width
-        val height = bitmap.height
-        if (width <= 0 || height <= 0) return emptyList()
-        if (height <= width * 1.35) return emptyList()
-        val count = if (height >= width * 3.2) 3 else 2
-        val overlap = (height * 0.08).toInt()
-        val tileHeight = ((height + overlap * (count - 1)) / count).coerceIn(1, height)
-        val step = if (count > 1) (height - tileHeight) / (count - 1) else 0
-        val tiles = mutableListOf<ImageTile>()
-        for (i in 0 until count) {
-            val top =
-                if (i == count - 1) {
-                    (height - tileHeight).coerceAtLeast(0)
-                } else {
-                    (i * step).coerceIn(0, height - tileHeight)
-                }
-            val tileBitmap =
-                try {
-                    Bitmap.createBitmap(bitmap, 0, top, width, tileHeight)
-                } catch (_: Throwable) {
-                    null
-                } ?: continue
-            val dataUrl = ScreenCaptureManager.bitmapToJpegDataUrl(tileBitmap, maxSide = 2048, quality = 90)
-            if (tileBitmap !== bitmap) tileBitmap.recycle()
-            tiles.add(
-                ImageTile(
-                    dataUrl = dataUrl,
-                    offsetY = top.toDouble() / height,
-                    heightFraction = tileHeight.toDouble() / height,
-                    tileWidth = width,
-                    tileHeight = tileHeight,
-                ),
-            )
-        }
-        return tiles
-    }
-
     private fun askBlocking(
         ai: AssistantAiConfig,
         cleanBitmap: Bitmap,
@@ -163,40 +110,17 @@ class AiEngine(
         question: String,
         allowAnnotations: Boolean,
     ): AiResult {
-        val tiles = splitIntoTiles(cleanBitmap)
-        val tileSpecs = tiles.map { TileSpec(it.offsetY, it.heightFraction, it.tileWidth, it.tileHeight) }
-        val cleanDataUrl = if (tiles.isEmpty()) ScreenCaptureManager.bitmapToJpegDataUrl(cleanBitmap) else ""
+        val cleanDataUrl = ScreenCaptureManager.bitmapToJpegDataUrl(cleanBitmap)
         AssistantLogger.info(
             "AI",
-            "clean image original=${cleanBitmap.width}x${cleanBitmap.height} tiles=${tiles.size} fullChars=${cleanDataUrl.length} tileChars=${tiles.joinToString(
-                ",",
-            ) { it.dataUrl.length.toString() }}",
+            "clean image original=${cleanBitmap.width}x${cleanBitmap.height} chars=${cleanDataUrl.length}",
         )
         val humanJson = humanAnnotationsJson?.trim().orEmpty().ifEmpty { "[]" }
         val userPrompt =
             buildString {
                 append("用户问题：")
                 append(question.trim().ifEmpty { "请解释当前屏幕并指出关键位置。" })
-                if (tiles.isNotEmpty()) {
-                    append("\n\n截图是竖长图，已切成 ${tiles.size} 张互相重叠的高清局部图（每张宽度等于完整截图宽度，按顺序排列）：")
-                    tiles.forEachIndexed { index, tile ->
-                        val top = String.format(java.util.Locale.US, "%.3f", tile.offsetY)
-                        val bottom =
-                            String.format(java.util.Locale.US, "%.3f", tile.offsetY + tile.heightFraction)
-                        append("\n局部图 $index（第 ${index + 1} 张图）：覆盖完整截图 y=$top~$bottom，图内坐标 x=0~1、y=0~1")
-                    }
-                    append("\n请优先使用这些高清局部图辨认文字、姓名和头像，不要因为图像较大而回答模糊。")
-                    if (humanJson != "[]") {
-                        append("\n\n用户的人工标注（坐标相对于完整截图左上角，已归一化到 0~1）：")
-                        append(humanJson)
-                    }
-                    if (!annotatedDataUrl.isNullOrBlank()) {
-                        append("\n最后一张图片是带人工标注的完整截图，用于确认人工标注的位置。")
-                    }
-                    append(
-                        "\n返回 annotations 的坐标规则：如果标注来自某张局部图，请在标注对象中增加 \"tile\": 局部图序号（从 0 开始），x/y/w/h 使用该局部图内部的 0~1 坐标，不要换算到完整图；如果标注来自完整图，则省略 tile 并使用完整图 0~1 坐标。",
-                    )
-                } else if (humanJson != "[]") {
+                if (humanJson != "[]") {
                     append("\n\n用户的人工标注（坐标相对于截图左上角，已归一化到 0~1）：")
                     append(humanJson)
                     append("\n附带图片中第一张是干净原始截图，第二张是带编号人工标注的截图。")
@@ -206,21 +130,11 @@ class AiEngine(
             }
         val content = JSONArray()
         content.put(JSONObject().put("type", "text").put("text", userPrompt))
-        if (tiles.isNotEmpty()) {
-            tiles.forEach { tile ->
-                content.put(
-                    JSONObject()
-                        .put("type", "image_url")
-                        .put("image_url", JSONObject().put("url", tile.dataUrl)),
-                )
-            }
-        } else {
-            content.put(
-                JSONObject()
-                    .put("type", "image_url")
-                    .put("image_url", JSONObject().put("url", cleanDataUrl)),
-            )
-        }
+        content.put(
+            JSONObject()
+                .put("type", "image_url")
+                .put("image_url", JSONObject().put("url", cleanDataUrl)),
+        )
         if (!annotatedDataUrl.isNullOrBlank()) {
             content.put(
                 JSONObject()
@@ -298,7 +212,7 @@ class AiEngine(
                     }.trim()
                 if (text.isEmpty()) throw IllegalStateException("AI 返回内容为空")
                 AssistantLogger.info("AI", "response text=${text.replace('\n', ' ').take(400)}")
-                return parseResponse(text, allowAnnotations, cleanBitmap.width, cleanBitmap.height, tileSpecs)
+                return parseResponse(text, allowAnnotations, cleanBitmap.width, cleanBitmap.height)
             }
         } finally {
             activeCall.compareAndSet(call, null)
@@ -310,7 +224,6 @@ class AiEngine(
         allowAnnotations: Boolean,
         imageWidth: Int,
         imageHeight: Int,
-        tiles: List<TileSpec>,
     ): AiResult {
         var text = raw.trim()
         if (text.startsWith("```")) {
@@ -330,7 +243,7 @@ class AiEngine(
                     if (allowAnnotations) {
                         alignAnnotationTypes(
                             answer,
-                            normalizeAnnotations(json.optJSONArray("annotations"), imageWidth, imageHeight, tiles),
+                            normalizeAnnotations(json.optJSONArray("annotations"), imageWidth, imageHeight),
                         )
                     } else {
                         JSONArray()
@@ -361,32 +274,18 @@ class AiEngine(
         raw: JSONArray?,
         imageWidth: Int,
         imageHeight: Int,
-        tiles: List<TileSpec>,
     ): JSONArray {
         val output = JSONArray()
         if (raw == null) return output
         AssistantLogger.info(
             "AI",
-            "normalize annotations image=${imageWidth}x$imageHeight tiles=${tiles.size} raw=${raw.toString().take(500)}",
+            "normalize annotations image=${imageWidth}x$imageHeight raw=${raw.toString().take(500)}",
         )
         var shapeIndex = 0
         for (i in 0 until raw.length()) {
             if (output.length() >= MAX_ANNOTATIONS) break
             val src = raw.optJSONObject(i) ?: continue
-            val rawTileIndex = src.optInt("tile", -1)
-            val tile =
-                when {
-                    rawTileIndex in tiles.indices -> tiles[rawTileIndex]
-                    rawTileIndex - 1 in tiles.indices -> tiles[rawTileIndex - 1]
-                    else -> null
-                }
-            val coordWidth = tile?.tileWidth ?: imageWidth
-            val coordHeight = tile?.tileHeight ?: imageHeight
-            val scale = detectScale(JSONArray().put(src), coordWidth, coordHeight)
-
-            fun mapY(value: Double): Double = if (tile == null) value else (tile.offsetY + value * tile.heightFraction).coerceIn(0.0, 1.0)
-
-            fun mapHeight(value: Double): Double = if (tile == null) value else (value * tile.heightFraction).coerceIn(0.0, 1.0)
+            val scale = detectScale(JSONArray().put(src), imageWidth, imageHeight)
             val rawType = src.optString("type").trim().lowercase()
             val type =
                 when (rawType) {
@@ -404,10 +303,10 @@ class AiEngine(
                     .put("color", normalizeColor(src.optString("color")))
             when (type) {
                 "circle", "rect" -> {
-                    val x = normalizeX(src.optDouble("x", Double.NaN), scale, coordWidth)
-                    val y = normalizeY(src.optDouble("y", Double.NaN), scale, coordHeight)?.let(::mapY)
-                    val w = normalizeX(firstDouble(src, "w", "width"), scale, coordWidth)
-                    val h = normalizeY(firstDouble(src, "h", "height"), scale, coordHeight)?.let(::mapHeight)
+                    val x = normalizeX(src.optDouble("x", Double.NaN), scale, imageWidth)
+                    val y = normalizeY(src.optDouble("y", Double.NaN), scale, imageHeight)
+                    val w = normalizeX(firstDouble(src, "w", "width"), scale, imageWidth)
+                    val h = normalizeY(firstDouble(src, "h", "height"), scale, imageHeight)
                     if (x == null || y == null || w == null || h == null || w <= 0.002 || h <= 0.002) {
                         continue
                     }
@@ -422,10 +321,10 @@ class AiEngine(
                 }
 
                 "arrow" -> {
-                    val x1 = normalizeX(sysX1(src), scale, coordWidth)
-                    val y1 = normalizeY(sysY1(src), scale, coordHeight)?.let(::mapY)
-                    val x2 = normalizeX(sysX2(src), scale, coordWidth)
-                    val y2 = normalizeY(sysY2(src), scale, coordHeight)?.let(::mapY)
+                    val x1 = normalizeX(sysX1(src), scale, imageWidth)
+                    val y1 = normalizeY(sysY1(src), scale, imageHeight)
+                    val x2 = normalizeX(sysX2(src), scale, imageWidth)
+                    val y2 = normalizeY(sysY2(src), scale, imageHeight)
                     if (x1 == null || y1 == null || x2 == null || y2 == null) continue
                     item
                         .put("x1", x1)
@@ -438,8 +337,8 @@ class AiEngine(
                 }
 
                 "text" -> {
-                    val x = normalizeX(src.optDouble("x", Double.NaN), scale, coordWidth)
-                    val y = normalizeY(src.optDouble("y", Double.NaN), scale, coordHeight)?.let(::mapY)
+                    val x = normalizeX(src.optDouble("x", Double.NaN), scale, imageWidth)
+                    val y = normalizeY(src.optDouble("y", Double.NaN), scale, imageHeight)
                     val text = src.optString("text").trim()
                     if (x == null || y == null || text.isEmpty()) continue
                     item.put("x", x).put("y", y).put("text", text.take(80))
@@ -452,8 +351,8 @@ class AiEngine(
                     val normalizedPoints = JSONArray()
                     for (j in 0 until points.length()) {
                         val p = points.optJSONObject(j) ?: continue
-                        val x = normalizeX(p.optDouble("x", Double.NaN), scale, coordWidth) ?: continue
-                        val y = normalizeY(p.optDouble("y", Double.NaN), scale, coordHeight)?.let(::mapY) ?: continue
+                        val x = normalizeX(p.optDouble("x", Double.NaN), scale, imageWidth) ?: continue
+                        val y = normalizeY(p.optDouble("y", Double.NaN), scale, imageHeight) ?: continue
                         normalizedPoints.put(JSONObject().put("x", x).put("y", y))
                     }
                     if (normalizedPoints.length() < 2) continue
@@ -636,7 +535,7 @@ class AiEngine(
             {"answer":"给用户的文字回答","annotations":[{"type":"circle","x":0.1,"y":0.2,"w":0.3,"h":0.2,"label":"1"},{"type":"arrow","x1":0.5,"y1":0.8,"x2":0.2,"y2":0.3,"label":"2"},{"type":"text","x":0.1,"y":0.1,"text":"说明文字"}]}
             规则：
             1. 所有坐标严格使用相对截图左上角的 0~1 小数，禁止使用 0~100、0~1000 或像素坐标；circle/rect 使用左上角 x,y 与宽高 w,h；arrow 从 x1,y1 指向 x2,y2。
-            2. 标注类型只能是 circle、rect、arrow、text；最多 5 个；没有明确位置时 annotations 为空数组。如果用户消息说明提供了竖向切开的局部图，请按用户消息规则在标注对象里带 tile 字段。
+            2. 标注类型只能是 circle、rect、arrow、text；最多 5 个；没有明确位置时 annotations 为空数组。
             3. 形状必须与回答文字一致：回答写“方框/矩形/框出”时必须使用 rect；回答写“圆圈/圆形/圈出”时必须使用 circle；例如回答“我用方框圈出”则应返回 type=rect，不能返回 circle。
             4. circle/rect/arrow 的 label 使用从 1 开始的编号；回答中可以用编号说明。
             5. 不要虚构屏幕上不存在的内容；看不清或不允许截屏时直接说明。

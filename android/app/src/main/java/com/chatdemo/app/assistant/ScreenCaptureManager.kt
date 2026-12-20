@@ -442,7 +442,6 @@ class ScreenCaptureManager(
                 AssistantLogger.warn("Capture", "captured frame is black (secure or hidden content)")
                 CaptureResult.SecureOrBlackFrame
             } else {
-                val sharpness = sharpnessScore(bitmap)
                 val edges = edgeScore(bitmap)
                 val meta =
                     FrameMeta(
@@ -460,11 +459,7 @@ class ScreenCaptureManager(
                     )
                 AssistantLogger.info(
                     "Capture",
-                    "frame ${meta.frameId} ${meta.imageWidth}x${meta.imageHeight} rotation=${meta.rotation} sharpness=${String.format(
-                        Locale.US,
-                        "%.1f",
-                        sharpness,
-                    )} edges=${String.format(Locale.US, "%.2f", edges)}",
+                    "frame ${meta.frameId} ${meta.imageWidth}x${meta.imageHeight} rotation=${meta.rotation} edges=${String.format(Locale.US, "%.2f", edges)}",
                 )
                 CaptureResult.Success(CapturedFrame(bitmap, meta))
             }
@@ -472,33 +467,6 @@ class ScreenCaptureManager(
             AssistantLogger.error("Capture", "image conversion failed", t)
             CaptureResult.Failed(t.message ?: "截图失败")
         }
-    }
-
-    private fun sharpnessScore(bitmap: Bitmap): Double {
-        val width = bitmap.width
-        val height = bitmap.height
-        if (width < 3 || height < 3) return 0.0
-        val stepX = (width / 120).coerceAtLeast(1)
-        val stepY = (height / 240).coerceAtLeast(1)
-        var total = 0.0
-        var count = 0
-        var y = 0
-        while (y + stepY < height) {
-            var x = 0
-            while (x + stepX < width) {
-                val p = bitmap.getPixel(x, y)
-                val right = bitmap.getPixel(x + stepX, y)
-                val down = bitmap.getPixel(x, y + stepY)
-                val l1 = Color.red(p) * 0.299 + Color.green(p) * 0.587 + Color.blue(p) * 0.114
-                val l2 = Color.red(right) * 0.299 + Color.green(right) * 0.587 + Color.blue(right) * 0.114
-                val l3 = Color.red(down) * 0.299 + Color.green(down) * 0.587 + Color.blue(down) * 0.114
-                total += kotlin.math.abs(l1 - l2) + kotlin.math.abs(l1 - l3)
-                count += 2
-                x += stepX
-            }
-            y += stepY
-        }
-        return if (count == 0) 0.0 else total / count
     }
 
     /** 相邻像素强边缘占比（百分比），用于判断截图是否被明显模糊 */
@@ -693,8 +661,8 @@ class ScreenCaptureManager(
     companion object {
         fun bitmapToJpegDataUrl(
             bitmap: Bitmap,
-            maxSide: Int = 2560,
-            quality: Int = 90,
+            maxSide: Int = 2048,
+            quality: Int = 88,
         ): String {
             val longest = maxOf(bitmap.width, bitmap.height)
             val scaled =

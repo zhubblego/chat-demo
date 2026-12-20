@@ -298,6 +298,16 @@ class AssistantService : Service() {
                     when (result) {
                         is CaptureResult.Success -> {
                             val frame = result.frame
+                            if (isProtectedBlur(frame)) {
+                                AssistantLogger.warn(
+                                    "AssistantService",
+                                    "annotation capture blocked by blur edges=${frame.meta.edgeScore}",
+                                )
+                                val text = PROTECTED_BLUR_MESSAGE
+                                publishState(phase = "ready", message = text, errorMessage = text)
+                                overlay?.setStatus(text, 5000)
+                                return@captureCleanFrame
+                            }
                             editorFrame = frame
                             currentFrame = frame
                             humanAnnotationsJson = "[]"
@@ -468,13 +478,21 @@ class AssistantService : Service() {
         }
 
         if (existingFrame != null) {
-            ask(existingFrame)
+            if (isProtectedBlur(existingFrame)) {
+                handleProtectedBlur(existingFrame)
+            } else {
+                ask(existingFrame)
+            }
         } else {
             overlay?.setStatus("正在获取截图…")
             mainHandler.post {
                 captureCleanFrame { result ->
                     if (!running) return@captureCleanFrame
                     if (result is CaptureResult.Success) {
+                        if (isProtectedBlur(result.frame)) {
+                            handleProtectedBlur(result.frame)
+                            return@captureCleanFrame
+                        }
                         AssistantLogger.info("AssistantService", "clean capture success frame=${result.frame.meta.frameId}")
                         overlay?.setStatus("正在分析…")
                         ask(result.frame)
@@ -496,69 +514,41 @@ class AssistantService : Service() {
         }
     }
 
-    private fun captureCleanFrame(
-        attempt: Int = 0,
-        bestFrame: CapturedFrame? = null,
-        callback: (CaptureResult) -> Unit,
-    ) {
+    private fun isProtectedBlur(frame: CapturedFrame): Boolean =
+        frame.meta.edgeScore < PROTECTED_BLUR_THRESHOLD
+
+    private fun handleProtectedBlur(frame: CapturedFrame) {
+        isAnalyzing = false
+        val text = PROTECTED_BLUR_MESSAGE
+        AssistantLogger.warn(
+            "AssistantService",
+            "protected blur detected edges=${frame.meta.edgeScore}, skipping AI",
+        )
+        AssistantConversationStore.appendMessage(this, conversationId, "assistant", "（$text）")
+        publishState(phase = "ready", message = text, errorMessage = text)
+        overlay?.setStatus(text, 5000)
+    }
+
+    private fun captureCleanFrame(callback: (CaptureResult) -> Unit) {
         val controller = overlay
         val manager = captureManager
         if (controller == null || manager == null || !manager.isActive) {
             callback(CaptureResult.PermissionLost)
             return
         }
-        if (attempt == 0) {
-            controller.hideAllForCapture()
-        }
+        controller.hideAllForCapture()
         val hideTime = System.nanoTime()
-        val delayMs = if (attempt == 0) 120L else 0L
         mainHandler.postDelayed(
             {
-                if (!running) {
-                    controller.restoreAfterCapture()
-                    return@postDelayed
-                }
+                if (!running) return@postDelayed
                 manager.captureFrameAfter(hideTime, 2800) { result ->
                     mainHandler.post {
-                        if (!running) {
-                            controller.restoreAfterCapture()
-                            return@post
-                        }
-                        if (result is CaptureResult.Success) {
-                            val current = result.frame
-                            val chosen =
-                                if (bestFrame != null && bestFrame.meta.edgeScore >= current.meta.edgeScore) {
-                                    bestFrame
-                                } else {
-                                    current
-                                }
-                            if (attempt == 0 && chosen.meta.edgeScore < BLUR_EDGE_THRESHOLD) {
-                                AssistantLogger.warn(
-                                    "AssistantService",
-                                    "capture looks blurry edges=${chosen.meta.edgeScore}, retrying after 350ms",
-                                )
-                                mainHandler.postDelayed(
-                                    {
-                                        if (running) {
-                                            captureCleanFrame(1, chosen, callback)
-                                        } else {
-                                            controller.restoreAfterCapture()
-                                        }
-                                    },
-                                    350,
-                                )
-                                return@post
-                            }
-                            controller.restoreAfterCapture()
-                            callback(CaptureResult.Success(chosen))
-                        } else {
-                            controller.restoreAfterCapture()
-                            callback(result)
-                        }
+                        controller.restoreAfterCapture()
+                        callback(result)
                     }
                 }
             },
-            delayMs,
+            120,
         )
     }
 
@@ -778,7 +768,9 @@ class AssistantService : Service() {
 
     companion object {
         private const val TAG = "AssistantService"
-        private const val BLUR_EDGE_THRESHOLD = 0.30
+        private const val PROTECTED_BLUR_THRESHOLD = 0.03
+        private const val PROTECTED_BLUR_MESSAGE =
+            "当前画面可能被应用的屏幕共享保护模糊，未发送给 AI；可改用系统截屏后在 chat-demo 上传图片提问"
         const val ACTION_START = "com.chatdemo.app.assistant.action.START"
         const val ACTION_STOP = "com.chatdemo.app.assistant.action.STOP"
         const val EXTRA_RESULT_CODE = "result_code"

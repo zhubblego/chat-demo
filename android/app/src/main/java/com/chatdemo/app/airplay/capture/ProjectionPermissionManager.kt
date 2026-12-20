@@ -27,13 +27,6 @@ class ProjectionPermissionManager(
             manager.createScreenCaptureIntent()
         }
 
-    /** 强制共享整个屏幕（用于排查/绕过单应用共享时画面被模糊的问题） */
-    fun createFullScreenCaptureIntent(): Intent =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-        } else {
-            manager.createScreenCaptureIntent()
-        }
 
     fun isValidResult(
         resultCode: Int,

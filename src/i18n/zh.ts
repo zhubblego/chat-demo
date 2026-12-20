@@ -382,7 +382,6 @@ export const zh = {
   assistantStartHint: '启动后回到桌面并打开目标应用，点击悬浮球即可语音提问或人工标注。',
   assistantCaptureHint:
     '系统授权弹窗可选择“共享单个应用”或“共享整个屏幕”；共享单个应用时只截取该应用画面，切到其他应用会提示不在前台。',
-  assistantFullScreenShare: '整屏共享（单应用截图模糊时尝试）',
   assistantPermissionsTitle: '权限',
   assistantOverlayPermission: '悬浮窗权限',
   assistantMicrophonePermission: '麦克风权限',
