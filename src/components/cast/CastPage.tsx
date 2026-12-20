@@ -334,7 +334,9 @@ const CastContent = () => {
                     </div>
                     <div className={styles.stat}>
                       <span>{t('castStatRtt')}</span>
-                      <strong>{snapshot && snapshot.rttMs > 0 ? `${snapshot.rttMs} ms` : '—'}</strong>
+                      <strong>
+                        {snapshot && snapshot.rttMs > 0 ? `${snapshot.rttMs} ms` : '—'}
+                      </strong>
                     </div>
                     <div className={styles.stat}>
                       <span>{t('castStatQuality')}</span>
@@ -407,9 +409,7 @@ const CastContent = () => {
                           value={draft.signalingUrl}
                           spellCheck={false}
                           autoComplete="off"
-                          onChange={(event) =>
-                            updateDraft({ signalingUrl: event.target.value })
-                          }
+                          onChange={(event) => updateDraft({ signalingUrl: event.target.value })}
                         />
                       </label>
                     )}

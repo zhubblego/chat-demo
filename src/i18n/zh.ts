@@ -364,5 +364,6 @@ export const zh = {
   castSaved: '设置已保存',
   castSaveFailed: '保存失败：{message}',
   castActionFailed: '操作失败：{message}',
-  castPrivacyNotice: '投屏期间屏幕上的密码、验证码、通知和聊天内容都可能被观看端看到。受 DRM 保护的页面会显示黑屏，本应用不会绕过系统保护。每次开始都需在系统弹窗中明确授权。',
+  castPrivacyNotice:
+    '投屏期间屏幕上的密码、验证码、通知和聊天内容都可能被观看端看到。受 DRM 保护的页面会显示黑屏，本应用不会绕过系统保护。每次开始都需在系统弹窗中明确授权。',
 } as const

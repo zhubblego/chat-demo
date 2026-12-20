@@ -39,4 +39,6 @@ const manifest = {
   publishedAt: new Date().toISOString(),
 }
 writeFileSync(path.join(updatesDir, 'latest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
-process.stdout.write(`已发布 ${apkName}（versionCode ${String(versionCode)}，${String(manifest.size)} 字节）\n`)
+process.stdout.write(
+  `已发布 ${apkName}（versionCode ${String(versionCode)}，${String(manifest.size)} 字节）\n`
+)

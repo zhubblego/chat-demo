@@ -379,5 +379,6 @@ export const en = {
   castSaved: 'Settings saved',
   castSaveFailed: 'Save failed: {message}',
   castActionFailed: 'Action failed: {message}',
-  castPrivacyNotice: 'While casting, passwords, verification codes, notifications, and chats on this screen may be visible to the viewer. DRM-protected pages appear black; this app does not bypass system protection. Every session requires explicit confirmation in the system dialog.',
+  castPrivacyNotice:
+    'While casting, passwords, verification codes, notifications, and chats on this screen may be visible to the viewer. DRM-protected pages appear black; this app does not bypass system protection. Every session requires explicit confirmation in the system dialog.',
 } satisfies Record<keyof typeof zh, string>
