@@ -401,4 +401,21 @@ export const zh = {
   assistantUnsupported: 'AI 悬浮助手需在安卓应用中使用',
   assistantPrivacyNotice:
     '截图只保存在内存与私有缓存中，默认不持久保存；每次启动都需要重新授予屏幕录制权限。商业 API 密钥不会硬编码进安装包。',
+  moreDiagnosticsGroup: '诊断',
+  logsTitle: '运行日志',
+  logsDescription:
+    '记录屏幕采集异常、前后台切换、语音识别/播报与 AI 请求失败等运行信息；不记录 API Key、音频或截图内容。',
+  logsSummary: '共 {lines} 行 · {size} · 最近更新 {time}',
+  logsEmpty: '暂无日志记录',
+  logsTailTitle: '最近日志',
+  logsServiceAddress: '上传目标：{url}',
+  logsServiceMissing: '请先在通用设置中填写更新服务地址',
+  logsUpload: '上传日志',
+  logsUploading: '正在上传…',
+  logsUploadSuccess: '日志已上传：{id}，后台路径 {path}',
+  logsUploadFailed: '上传失败：{message}',
+  logsClear: '清空日志',
+  logsCleared: '日志已清空',
+  logsUnsupported: '日志查看与上传需在安卓应用中使用',
+  logsPrivacy: '日志保存在应用私有目录；上传后可在升级服务访问 /api/logs 查看列表和内容。',
 } as const

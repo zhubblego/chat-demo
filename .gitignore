@@ -5,6 +5,7 @@ build/
 android/local.properties
 android/app/src/main/assets/www/
 updates/
+update-logs/
 .pnpm-store/
 .cache/
 *.log

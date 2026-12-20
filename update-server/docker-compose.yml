@@ -8,5 +8,7 @@ services:
     environment:
       PORT: '8099'
       DATA_DIR: /data
+      LOGS_DIR: /logs
     volumes:
       - ../updates:/data:ro
+      - ../update-logs:/logs

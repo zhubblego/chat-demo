@@ -24,6 +24,8 @@ import { CastPage } from '../components/cast/CastPage.js'
 import { closeCastPage, useCastPage } from '../components/cast/castPageState.js'
 import { AssistantPage } from '../components/assistant/AssistantPage.js'
 import { closeAssistantPage, useAssistantPage } from '../components/assistant/assistantPageState.js'
+import { LogsPage } from '../components/logs/LogsPage.js'
+import { closeLogsPage, useLogsPage } from '../components/logs/logsPageState.js'
 import { Toast } from '../components/base/Toast.js'
 import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
@@ -121,6 +123,10 @@ export const App = () => {
         closeAssistantPage()
         return true
       }
+      if (useLogsPage.getState().open) {
+        closeLogsPage()
+        return true
+      }
       if (useHistoryPanel.getState().open) {
         return false
       }
@@ -213,6 +219,7 @@ export const App = () => {
         <SearchPanel />
         <CastPage />
         <AssistantPage />
+        <LogsPage />
         <SettingsDialog />
       </div>
       <Toast />

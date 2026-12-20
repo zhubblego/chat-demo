@@ -418,4 +418,21 @@ export const en = {
   assistantUnsupported: 'The AI floating assistant is only available in the Android app.',
   assistantPrivacyNotice:
     'Screenshots stay in memory and private cache and are not persisted by default; screen capture permission is requested again on every start. Commercial API keys are never hardcoded in the APK.',
+  moreDiagnosticsGroup: 'Diagnostics',
+  logsTitle: 'Runtime logs',
+  logsDescription:
+    'Records capture failures, foreground/background changes, ASR/TTS and AI request failures; never records API keys, audio, or screenshots.',
+  logsSummary: '{lines} lines · {size} · updated {time}',
+  logsEmpty: 'No logs yet',
+  logsTailTitle: 'Recent logs',
+  logsServiceAddress: 'Upload target: {url}',
+  logsServiceMissing: 'Set the update service URL in General settings first',
+  logsUpload: 'Upload logs',
+  logsUploading: 'Uploading…',
+  logsUploadSuccess: 'Logs uploaded: {id}, server path {path}',
+  logsUploadFailed: 'Upload failed: {message}',
+  logsClear: 'Clear logs',
+  logsCleared: 'Logs cleared',
+  logsUnsupported: 'Log viewing and upload are only available in the Android app.',
+  logsPrivacy: 'Logs stay in the app private directory; after upload, view the list and contents at /api/logs on the update server.',
 } satisfies Record<keyof typeof zh, string>

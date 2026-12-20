@@ -22,6 +22,7 @@ import com.chatdemo.app.airplay.capture.ProjectionPermissionManager;
 import com.chatdemo.app.airplay.model.CastingState;
 import com.chatdemo.app.airplay.model.CastingStatusBus;
 import com.chatdemo.app.airplay.service.ScreenCastingService;
+import com.chatdemo.app.assistant.AssistantLogger;
 import com.chatdemo.app.assistant.AssistantService;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
@@ -84,6 +85,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AssistantLogger.init(getApplicationContext());
+        installUncaughtExceptionLogger();
+        AssistantLogger.info("MainActivity", "onCreate");
 
         webView = new WebView(this);
         FrameLayout root = new FrameLayout(this);
@@ -111,6 +115,7 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new AppBridge(), "ChatDemoAndroid");
         webView.addJavascriptInterface(new CastBridge(this), "ChatDemoCast");
         webView.addJavascriptInterface(new AssistantBridge(this), "ChatDemoAssistant");
+        webView.addJavascriptInterface(new AssistantLogBridge(this), "ChatDemoLog");
         webView.setWebViewClient(new LocalAssetWebViewClient());
         webView.setWebChromeClient(new AppChromeClient());
         webView.setDownloadListener(
@@ -135,8 +140,40 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void installUncaughtExceptionLogger() {
+        final Thread.UncaughtExceptionHandler previous =
+                Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler(
+                (thread, throwable) -> {
+                    try {
+                        AssistantLogger.error(
+                                "Crash", "Uncaught in " + thread.getName(), throwable);
+                    } catch (Throwable ignored) {
+                    }
+                    if (previous != null) {
+                        previous.uncaughtException(thread, throwable);
+                    } else {
+                        android.os.Process.killProcess(android.os.Process.myPid());
+                    }
+                });
+    }
+
+    public void sendLogUploadResult(String payload) {
+        runOnUiThread(
+                () -> {
+                    if (webView != null) {
+                        String script =
+                                "window.__chatDemoLog && window.__chatDemoLog.onUpload("
+                                        + JSONObject.quote(payload)
+                                        + ")";
+                        webView.evaluateJavascript(script, null);
+                    }
+                });
+    }
+
     @Override
     protected void onPause() {
+        AssistantLogger.info("MainActivity", "onPause");
         activityResumed = false;
         if (webView != null) {
             webView.onPause();
@@ -147,6 +184,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        AssistantLogger.info("MainActivity", "onResume");
         activityResumed = true;
         if (webView != null) {
             webView.onResume();
@@ -265,7 +303,9 @@ public class MainActivity extends Activity {
 
     /** 检查悬浮窗、麦克风与通知权限后申请屏幕采集授权并启动助手前台服务 */
     public void requestStartAssistant(String configJson) {
+        AssistantLogger.info("MainActivity", "requestStartAssistant");
         if (!Settings.canDrawOverlays(this)) {
+            AssistantLogger.warn("MainActivity", "start assistant blocked: overlay permission missing");
             AssistantBridge.publishError("需要先授予悬浮窗权限");
             Toast.makeText(this, "需要先授予悬浮窗权限", Toast.LENGTH_LONG).show();
             return;
@@ -292,11 +332,13 @@ public class MainActivity extends Activity {
 
     private void launchAssistantProjection() {
         try {
+            AssistantLogger.info("MainActivity", "launching screen capture permission dialog");
             ProjectionPermissionManager manager = new ProjectionPermissionManager(this);
             startActivityForResult(manager.createUserChoiceCaptureIntent(), REQUEST_ASSISTANT_CAPTURE);
         } catch (Throwable error) {
             pendingAssistantConfig = null;
             pendingAssistantStart = false;
+            AssistantLogger.error("MainActivity", "launch project permission failed", error);
             AssistantBridge.publishError("无法打开屏幕录制授权：" + error.getMessage());
         }
     }
@@ -309,8 +351,10 @@ public class MainActivity extends Activity {
         pendingAssistantServiceIntent = null;
         try {
             ContextCompat.startForegroundService(this, serviceIntent);
+            AssistantLogger.info("MainActivity", "assistant foreground service start requested");
             Toast.makeText(this, "助手已启动，请切换到目标应用", Toast.LENGTH_SHORT).show();
         } catch (Throwable error) {
+            AssistantLogger.error("MainActivity", "start assistant service failed", error);
             int resultCode =
                     serviceIntent.getIntExtra(
                             AssistantService.EXTRA_RESULT_CODE, Activity.RESULT_CANCELED);
@@ -391,6 +435,14 @@ public class MainActivity extends Activity {
             String configJson = pendingAssistantConfig;
             pendingAssistantConfig = null;
             pendingAssistantStart = false;
+            AssistantLogger.info(
+                    "MainActivity",
+                    "assistant capture result code="
+                            + resultCode
+                            + " hasData="
+                            + (data != null)
+                            + " hasConfig="
+                            + (configJson != null));
             if (resultCode == Activity.RESULT_OK && data != null && configJson != null) {
                 Intent serviceIntent =
                         new Intent(this, AssistantService.class)

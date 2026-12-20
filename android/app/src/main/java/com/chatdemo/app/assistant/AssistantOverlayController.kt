@@ -554,6 +554,7 @@ class AssistantOverlayController(
                 .put("frameMeta", meta)
                 .toString()
         aiOverlayVisible = true
+        AssistantLogger.info("Overlay", "show AI annotations count=${annotations.length()} autoHideMs=$autoHideMs")
         if (!capturing && !editorOpen && !dialogOpen) {
             attachAiOverlay()
         }
@@ -572,6 +573,7 @@ class AssistantOverlayController(
         aiHideRunnable?.let { mainHandler.removeCallbacks(it) }
         aiHideRunnable = null
         val wasVisible = aiOverlayVisible
+        if (wasVisible) AssistantLogger.info("Overlay", "clear AI annotations")
         aiOverlayVisible = false
         removeView(aiOverlayView)
         if (notify && wasVisible) callbacks.onAiAnnotationsCleared()
@@ -631,6 +633,7 @@ class AssistantOverlayController(
         question: String,
     ) {
         if (editorOpen || capturing) return
+        AssistantLogger.info("Overlay", "open annotation editor frameId=${JSONObject(frameMetaJson).optString("frameId")}")
         editorStateJson =
             JSONObject()
                 .put("imageDataUrl", imageDataUrl)
@@ -966,6 +969,7 @@ class AssistantOverlayController(
             if (view.parent == null) windowManager.addView(view, params) else updateView(view, params)
         } catch (t: Throwable) {
             Log.w("AssistantOverlay", "addView failed: ${t.message}")
+            AssistantLogger.error("Overlay", "addView failed: ${t.message}", t)
             reportOverlayError(t.message ?: "无法显示悬浮窗")
         }
     }

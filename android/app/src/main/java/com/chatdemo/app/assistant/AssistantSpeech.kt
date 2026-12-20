@@ -141,6 +141,7 @@ class VoiceInputManager(
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
+            AssistantLogger.warn("ASR", "microphone permission missing")
             listener.onError("需要麦克风权限才能语音提问")
             return
         }
@@ -221,6 +222,7 @@ class VoiceInputManager(
             return
         }
         val wav = encodeWav(pcm)
+        AssistantLogger.info("ASR", "recorded ${pcm.size} bytes, mode=${config.kind} model=${config.model}")
         transcribeAsync(wav)
     }
 
@@ -262,12 +264,14 @@ class VoiceInputManager(
         executor.execute {
             try {
                 val text = transcribeBlocking(wav)
+                AssistantLogger.info("ASR", "transcribe ok length=${text.length}")
                 mainHandler.post {
                     if (!destroyed && requestToken.get() == token) listener.onResult(text)
                 }
             } catch (t: Throwable) {
                 if (activeCall.get()?.isCanceled() == true) return@execute
                 val message = describeError(t, "语音识别失败")
+                AssistantLogger.error("ASR", "transcribe failed: $message", t)
                 mainHandler.post {
                     if (!destroyed && requestToken.get() == token) listener.onError(message)
                 }
@@ -359,6 +363,7 @@ class VoiceInputManager(
 
     private fun startSystemRecognizer() {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            AssistantLogger.warn("ASR", "system SpeechRecognizer unavailable")
             listener.onError("当前设备没有可用的系统语音识别服务，请使用文字输入")
             return
         }
@@ -525,6 +530,7 @@ class SpeechOutputManager(
         if (content.isEmpty() || muted) return
         stop()
         val id = generation.incrementAndGet()
+        AssistantLogger.info("TTS", "speak start mode=${config.kind} model=${config.model} length=${content.length}")
         if (useRemote) {
             executor.execute {
                 try {
@@ -537,6 +543,7 @@ class SpeechOutputManager(
                 } catch (t: Throwable) {
                     if (generation.get() != id) return@execute
                     val message = t.message?.trim().takeUnless { it.isNullOrEmpty() } ?: "语音播报失败"
+                    AssistantLogger.error("TTS", "speak failed: $message", t)
                     mainHandler.post { onError(message) }
                 }
             }

@@ -45,10 +45,22 @@ interface ChatDemoAssistantBridge {
   stopAssistant(): void
 }
 
+interface ChatDemoLogBridge {
+  getSummary(): string
+  uploadLogs(serverUrl: string): void
+  clearLogs(): void
+}
+
+interface ChatDemoLogCallbacks {
+  onUpload?: (payload: string) => void
+}
+
 interface Window {
   ChatDemoAndroid?: ChatDemoAndroidBridge
   ChatDemoCast?: ChatDemoCastBridge
   ChatDemoAssistant?: ChatDemoAssistantBridge
+  ChatDemoLog?: ChatDemoLogBridge
+  __chatDemoLog?: ChatDemoLogCallbacks
   __chatDemoUpdate?: ChatDemoUpdateCallbacks
   /** 安卓返回键/左边缘返回手势交给页面处理，返回 true 表示已消费 */
   __chatDemoHandleBack?: () => boolean

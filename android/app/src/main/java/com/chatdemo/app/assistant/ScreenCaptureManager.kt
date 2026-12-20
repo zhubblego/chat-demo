@@ -112,17 +112,20 @@ class ScreenCaptureManager(
     private val pendingLock = Any()
     private var pending: PendingCapture? = null
     private var released = false
+
     @Volatile private var capturedContentVisible = true
 
     private val projectionCallback =
         object : MediaProjection.Callback() {
             override fun onStop() {
+                AssistantLogger.warn("Capture", "MediaProjection onStop callback")
                 mainHandler.post {
                     if (!released) onProjectionStopped()
                 }
             }
 
             override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+                AssistantLogger.info("Capture", "captured content visibility=$isVisible")
                 mainHandler.post {
                     if (released) return@post
                     capturedContentVisible = isVisible
@@ -159,6 +162,7 @@ class ScreenCaptureManager(
                 appContext.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val mediaProjection = manager.getMediaProjection(resultCode, resultData)
             if (mediaProjection == null) {
+                AssistantLogger.error("Capture", "getMediaProjection returned null")
                 return false
             }
             projection = mediaProjection
@@ -176,8 +180,13 @@ class ScreenCaptureManager(
             captureHandler = Handler(captureThread?.looper ?: android.os.Looper.getMainLooper())
             createCapturePipeline()
             registerDisplayListener()
+            AssistantLogger.info(
+                "Capture",
+                "capture started ${width}x${height} dpi=$densityDpi rotation=$rotation",
+            )
             true
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            AssistantLogger.error("Capture", "capture start failed", t)
             release()
             false
         }
@@ -194,10 +203,12 @@ class ScreenCaptureManager(
         callback: (CaptureResult) -> Unit,
     ) {
         if (!isActive) {
+            AssistantLogger.warn("Capture", "capture requested but session inactive")
             callback(CaptureResult.PermissionLost)
             return
         }
         if (!capturedContentVisible) {
+            AssistantLogger.warn("Capture", "capture requested while shared content hidden")
             callback(CaptureResult.CapturedContentHidden)
             return
         }
@@ -220,6 +231,7 @@ class ScreenCaptureManager(
                         }
                     }
                 if (timedOut) {
+                    AssistantLogger.warn("Capture", "capture timeout after ${timeoutMs}ms without fresh frame")
                     mainHandler.post { callback(CaptureResult.NoFreshFrame) }
                 }
             }
@@ -300,6 +312,7 @@ class ScreenCaptureManager(
                 }
             if (isBlackFrame(bitmap)) {
                 bitmap.recycle()
+                AssistantLogger.warn("Capture", "captured frame is black (secure or hidden content)")
                 CaptureResult.SecureOrBlackFrame
             } else {
                 val meta =
@@ -315,9 +328,14 @@ class ScreenCaptureManager(
                         densityDpi = densityDpi,
                         captureSessionId = sessionId,
                     )
+                AssistantLogger.info(
+                    "Capture",
+                    "frame ${meta.frameId} ${meta.imageWidth}x${meta.imageHeight} rotation=${meta.rotation}",
+                )
                 CaptureResult.Success(CapturedFrame(bitmap, meta))
             }
         } catch (t: Throwable) {
+            AssistantLogger.error("Capture", "image conversion failed", t)
             CaptureResult.Failed(t.message ?: "截图失败")
         }
     }
@@ -349,6 +367,10 @@ class ScreenCaptureManager(
         val (w, h, dpi, r) = displayMetrics()
         if (w <= 0 || h <= 0) return
         if (w == width && h == height && r == rotation) return
+        AssistantLogger.info(
+            "Capture",
+            "display changed ${width}x${height} rotation=$rotation -> ${w}x${h} rotation=$r",
+        )
         try {
             width = w
             height = h
@@ -368,7 +390,8 @@ class ScreenCaptureManager(
             }
             createCapturePipeline()
             onDisplayChanged()
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            AssistantLogger.error("Capture", "display change capture rebuild failed", t)
             onDisplayChanged()
         }
     }
@@ -426,6 +449,9 @@ class ScreenCaptureManager(
     }
 
     private fun release() {
+        if (projection != null || imageReader != null) {
+            AssistantLogger.info("Capture", "release capture session")
+        }
         released = true
         synchronized(pendingLock) {
             pending?.let { old ->

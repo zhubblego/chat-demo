@@ -124,6 +124,8 @@ class AssistantService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        AssistantLogger.init(applicationContext)
+        AssistantLogger.info("AssistantService", "onCreate")
         ensureChannel()
     }
 
@@ -143,6 +145,7 @@ class AssistantService : Service() {
     }
 
     override fun onDestroy() {
+        AssistantLogger.info("AssistantService", "onDestroy running=$running phase=$phase")
         cleanup()
         super.onDestroy()
     }
@@ -151,19 +154,26 @@ class AssistantService : Service() {
         if (running) return
         val parsed = AssistantConfig.fromJson(intent.getStringExtra(EXTRA_CONFIG))
         if (parsed == null) {
+            AssistantLogger.error("AssistantService", "invalid assistant config")
             stopAssistant("助手配置无效")
             return
         }
         if (!Settings.canDrawOverlays(this)) {
+            AssistantLogger.warn("AssistantService", "overlay permission missing")
             stopAssistant("需要悬浮窗权限才能显示助手")
             return
         }
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
         val resultData = getProjectionData(intent)
         if (resultCode != Activity.RESULT_OK || resultData == null) {
+            AssistantLogger.warn("AssistantService", "projection result invalid code=$resultCode")
             stopAssistant("未获得屏幕录制授权，助手未启动")
             return
         }
+        AssistantLogger.info(
+            "AssistantService",
+            "start config ai=${parsed.ai?.model ?: "none"} aiEndpoint=${parsed.ai?.baseURL?.substringBefore('?') ?: ""} asr=${parsed.asr.kind}/${parsed.asr.model} tts=${parsed.tts.kind}/${parsed.tts.model} voice=${parsed.ttsVoice} sdk=${Build.VERSION.SDK_INT}",
+        )
         config = parsed
         stopping = false
         running = true
@@ -172,7 +182,9 @@ class AssistantService : Service() {
         publishBus()
         try {
             startForegroundNotification()
+            AssistantLogger.info("AssistantService", "foreground notification started")
         } catch (t: Throwable) {
+            AssistantLogger.error("AssistantService", "startForeground failed", t)
             releaseProjectionSession(resultCode, resultData)
             stopAssistant("无法启动助手前台服务：${t.message ?: t.javaClass.simpleName}")
             return
@@ -182,7 +194,10 @@ class AssistantService : Service() {
                 this,
                 onProjectionStopped = {
                     mainHandler.post {
-                        if (running) stopAssistant("屏幕采集已停止，请重新启动助手")
+                        if (running) {
+                            AssistantLogger.warn("AssistantService", "projection stopped by system")
+                            stopAssistant("屏幕采集已停止，请重新启动助手")
+                        }
                     }
                 },
                 onDisplayChanged = { mainHandler.post { handleDisplayChanged() } },
@@ -191,6 +206,7 @@ class AssistantService : Service() {
                 },
             )
         if (!manager.start(resultCode, resultData)) {
+            AssistantLogger.error("AssistantService", "capture manager start failed")
             releaseProjectionSession(resultCode, resultData)
             stopAssistant("无法启动屏幕采集")
             return
@@ -199,6 +215,7 @@ class AssistantService : Service() {
         val controller = AssistantOverlayController(this, overlayCallbacks)
         overlay = controller
         controller.attach()
+        AssistantLogger.info("AssistantService", "overlay attached")
         controller.setMuted(false)
         speechOutput = SpeechOutputManager(this, parsed.tts, parsed.ttsVoice)
         voiceInput = VoiceInputManager(this, parsed.asr, voiceListener)
@@ -232,6 +249,7 @@ class AssistantService : Service() {
 
     private fun handleTalkDown() {
         if (!running) return
+        AssistantLogger.info("AssistantService", "talk down")
         cancelCurrentAi()
         voiceInput?.cancel()
         speechOutput?.stop()
@@ -244,6 +262,7 @@ class AssistantService : Service() {
 
     private fun handleTalkUp() {
         if (!running) return
+        AssistantLogger.info("AssistantService", "talk up")
         overlay?.setStatus("正在识别…")
         publishState(phase = "recognizing", message = "正在识别…")
         voiceInput?.stopListening()
@@ -260,6 +279,7 @@ class AssistantService : Service() {
 
     private fun beginAnnotationFlow() {
         if (!running || isAnalyzing || overlay?.isEditorOpen() == true) return
+        AssistantLogger.info("AssistantService", "start annotation flow")
         voiceInput?.cancel()
         speechOutput?.stop()
         hasAiAnnotations = false
@@ -300,6 +320,7 @@ class AssistantService : Service() {
         val frame = editorFrame
         editorFrame = null
         if (frame == null) {
+            AssistantLogger.warn("AssistantService", "editor submitted but frame missing")
             publishState(phase = "ready", message = "截图已失效，请重新截图", errorMessage = "截图已失效")
             return
         }
@@ -308,6 +329,10 @@ class AssistantService : Service() {
             val annotations = json.optJSONArray("annotations") ?: JSONArray()
             val annotatedImage = json.optString("annotatedImage").trim().takeIf { it.isNotEmpty() }
             val question = json.optString("question").trim()
+            AssistantLogger.info(
+                "AssistantService",
+                "editor submit annotations=${annotations.length()} annotatedImage=${annotatedImage != null} question=${question.take(120)}",
+            )
             humanAnnotationsJson = annotations.toString()
             handleQuestion(
                 question = question.ifEmpty { "请解释我的标注并指出下一步应该做什么。" },
@@ -316,6 +341,7 @@ class AssistantService : Service() {
                 existingFrame = frame,
             )
         } catch (t: Throwable) {
+            AssistantLogger.error("AssistantService", "editor submit parse failed", t)
             publishState(phase = "ready", message = "标注发送失败", errorMessage = t.message ?: "标注发送失败")
         }
     }
@@ -328,7 +354,12 @@ class AssistantService : Service() {
     ) {
         if (!running) return
         val aiConfig = config?.ai
+        AssistantLogger.info(
+            "AssistantService",
+            "question start model=${aiConfig?.model ?: "none"} human=${humanJson.length} annotated=${!annotatedDataUrl.isNullOrBlank()} existingFrame=${existingFrame != null} question=${question.take(160)}",
+        )
         if (aiConfig == null) {
+            AssistantLogger.warn("AssistantService", "question blocked: no AI config")
             val text = "请先在模型设置中配置可用的多模态 AI 模型"
             publishState(phase = "ready", message = text, errorMessage = text)
             overlay?.setStatus(text, 3500)
@@ -360,6 +391,10 @@ class AssistantService : Service() {
                         isAnalyzing = false
                         result
                             .onSuccess { aiResult ->
+                                AssistantLogger.info(
+                                    "AssistantService",
+                                    "AI success answerLength=${aiResult.answer.length} annotations=${aiResult.annotationsJson.length}",
+                                )
                                 hasAiAnnotations = aiResult.annotationsJson != "[]"
                                 publishState(phase = "ready", message = "回答已生成")
                                 overlay?.setStatus("回答已生成", 2000)
@@ -375,6 +410,7 @@ class AssistantService : Service() {
                                 }
                             }.onFailure { error ->
                                 val text = error.message ?: "AI 请求失败"
+                                AssistantLogger.error("AssistantService", "AI failure: $text")
                                 publishState(phase = "ready", message = text, errorMessage = text)
                                 overlay?.setStatus(text, 4000)
                             }
@@ -391,11 +427,13 @@ class AssistantService : Service() {
                 captureCleanFrame { result ->
                     if (!running) return@captureCleanFrame
                     if (result is CaptureResult.Success) {
+                        AssistantLogger.info("AssistantService", "clean capture success frame=${result.frame.meta.frameId}")
                         overlay?.setStatus("正在分析…")
                         ask(result.frame)
                     } else {
                         isAnalyzing = false
                         val text = captureErrorMessage(result)
+                        AssistantLogger.warn("AssistantService", "clean capture failed: $text")
                         publishState(phase = "ready", message = text, errorMessage = text)
                         overlay?.setStatus(text, 3500)
                     }
@@ -440,6 +478,7 @@ class AssistantService : Service() {
 
     private fun handleCapturedContentVisibilityChanged(visible: Boolean) {
         if (!running) return
+        AssistantLogger.info("AssistantService", "content visibility=$visible")
         if (!visible) {
             overlay?.closeEditor()
             editorFrame = null
@@ -457,6 +496,7 @@ class AssistantService : Service() {
 
     private fun handleDisplayChanged() {
         if (!running) return
+        AssistantLogger.info("AssistantService", "display changed, clearing annotations")
         overlay?.closeEditor()
         editorFrame = null
         currentFrame = null
@@ -509,6 +549,7 @@ class AssistantService : Service() {
     private fun stopAssistant(errorMessage: String?) {
         if (stopping) return
         stopping = true
+        AssistantLogger.info("AssistantService", "stopAssistant reason=${errorMessage ?: "user"}")
         running = false
         phase = "idle"
         message = errorMessage ?: ""

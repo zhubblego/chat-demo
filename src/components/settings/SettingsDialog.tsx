@@ -54,10 +54,11 @@ import {
 } from './settingsDialogState.js'
 import { MobileHeader } from '../session/MobileHeader.js'
 import { openAssistantPage } from '../assistant/assistantPageState.js'
+import { openLogsPage } from '../logs/logsPageState.js'
 import styles from './Settings.module.css'
 
 /**
- * 全屏设置页：更多页按「设置」分组列出通用设置、模型设置，按「数据」分组列出数据管理，按「助手」分组列出 AI 悬浮助手，点击进入对应全屏功能页。
+ * 全屏设置页：更多页按「设置」分组列出通用设置、模型设置，按「数据」分组列出数据管理，按「助手」分组列出 AI 悬浮助手，按「诊断」分组列出运行日志。
  * 通用设置含主题、语言、朗读音色、位置、HTTP 代理、在线更新；数据管理含导入、导出、删除；模型设置含自定义模型 API、ASR、TTS、联网搜索。
  */
 export const SettingsDialog = () => {
@@ -113,6 +114,20 @@ const sectionGroups: { label: TranslationKey; items: MoreItem[] }[] = [
         onSelect: () => {
           closeSettings()
           openAssistantPage()
+        },
+      },
+    ],
+  },
+  {
+    label: 'moreDiagnosticsGroup',
+    items: [
+      {
+        key: 'logs',
+        label: 'logsTitle',
+        icon: <IconDataOutline16 />,
+        onSelect: () => {
+          closeSettings()
+          openLogsPage()
         },
       },
     ],

@@ -38,7 +38,11 @@ class AiEngine(
     @Volatile private var closed = false
 
     fun cancel() {
-        activeCall.getAndSet(null)?.cancel()
+        val call = activeCall.getAndSet(null)
+        if (call != null) {
+            AssistantLogger.info("AI", "cancel active request")
+            call.cancel()
+        }
     }
 
     fun shutdown() {
@@ -56,18 +60,31 @@ class AiEngine(
     ) {
         val ai = config
         if (ai == null) {
+            AssistantLogger.warn("AI", "ask skipped: no AI model configured")
             callback(Result.failure(IllegalStateException("请先在模型设置中配置可用的多模态 AI 模型")))
             return
         }
         if (closed) return
         cancel()
+        AssistantLogger.info(
+            "AI",
+            "ask start model=${ai.model} endpoint=${safeEndpoint(ai.baseURL)} clean=${cleanBitmap.width}x${cleanBitmap.height} annotations=${humanAnnotationsJson?.length ?: 0} annotatedImage=${!annotatedDataUrl.isNullOrBlank()} question=${question.take(160)}",
+        )
         executor.execute {
             try {
                 val result = askBlocking(ai, cleanBitmap, annotatedDataUrl, humanAnnotationsJson, question)
+                AssistantLogger.info(
+                    "AI",
+                    "ask success answerLength=${result.answer.length} annotationsLength=${result.annotationsJson.length}",
+                )
                 if (!closed) callback(Result.success(result))
             } catch (t: Throwable) {
-                if (activeCall.get()?.isCanceled() == true) return@execute
+                if (activeCall.get()?.isCanceled() == true) {
+                    AssistantLogger.info("AI", "request canceled")
+                    return@execute
+                }
                 val message = t.message?.trim().takeUnless { it.isNullOrEmpty() } ?: "AI 请求失败"
+                AssistantLogger.error("AI", "ask failed: $message", t)
                 if (!closed) callback(Result.failure(IllegalStateException(message)))
             }
         }
@@ -134,8 +151,17 @@ class AiEngine(
             call.execute().use { response ->
                 val raw = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    throw IllegalStateException(parseHttpError(response.code, raw))
+                    val message = parseHttpError(response.code, raw)
+                    AssistantLogger.error(
+                        "AI",
+                        "HTTP ${response.code} model=${ai.model} body=${raw.take(600)}",
+                    )
+                    throw IllegalStateException(message)
                 }
+                AssistantLogger.info(
+                    "AI",
+                    "HTTP ${response.code} responseBytes=${raw.length} preview=${raw.take(200)}",
+                )
                 val json = JSONObject(raw)
                 val message = json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
                 val contentField = message?.opt("content")
@@ -195,6 +221,7 @@ class AiEngine(
             }
         }
         if (text.isEmpty()) throw IllegalStateException("AI 返回内容无法解析")
+        AssistantLogger.warn("AI", "non-JSON response treated as plain answer preview=${text.take(200)}")
         return AiResult(text, "[]")
     }
 
@@ -320,6 +347,11 @@ class AiEngine(
     }
 
     private fun normalizeColor(raw: String): String = if (Regex("^#[0-9a-fA-F]{6}$").matches(raw.trim())) raw.trim() else DEFAULT_COLOR
+
+    private fun safeEndpoint(raw: String): String {
+        val trimmed = raw.trim().substringBefore('?')
+        return if (trimmed.length <= 160) trimmed else trimmed.take(160)
+    }
 
     private fun parseHttpError(
         code: Int,

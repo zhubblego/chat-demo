@@ -6,6 +6,7 @@ import android.os.Build
 import android.provider.Settings
 import android.webkit.JavascriptInterface
 import androidx.core.content.ContextCompat
+import com.chatdemo.app.assistant.AssistantLogger
 import com.chatdemo.app.assistant.AssistantStatusBus
 import org.json.JSONObject
 
@@ -68,6 +69,7 @@ class AssistantBridge(
     companion object {
         @JvmStatic
         fun publishError(message: String?) {
+            AssistantLogger.warn("AssistantBridge", "publishError: ${message ?: ""}")
             AssistantStatusBus.update {
                 it.copy(
                     running = false,
