@@ -1,5 +1,7 @@
 declare const styles: {
   readonly page: string
+  readonly moreOverlay: string
+  readonly moreSheet: string
   readonly moreBody: string
   readonly moreList: string
   readonly moreItem: string

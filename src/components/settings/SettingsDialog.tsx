@@ -209,39 +209,62 @@ const SettingsContent = ({
     }
   }
 
+  const moreList = (
+    <div className={styles.moreList}>
+      {sections.map((item) => (
+        <button
+          key={item.value}
+          type="button"
+          className={styles.moreItem}
+          onClick={() => openSettings(item.value)}
+        >
+          <span className={styles.moreItemIcon}>{item.icon}</span>
+          <span className={styles.moreItemLabel}>{t(item.label)}</span>
+          <span className={styles.moreItemChevron}>
+            <IconChevronRightOutline14 />
+          </span>
+        </button>
+      ))}
+    </div>
+  )
+
   return (
     <>
-      <div
-        className={styles.page}
-        role="dialog"
-        aria-modal="true"
-        aria-label={t(PAGE_TITLES[page])}
-      >
-        <MobileHeader
-          title={t(PAGE_TITLES[page])}
-          onBack={page === 'more' ? handleClose : backSettings}
-          backLabel={t(page === 'more' ? 'backToSessions' : 'backToMore')}
-        />
-        {page === 'more' ? (
-          <div className={styles.moreBody}>
-            <div className={styles.moreList}>
-              {sections.map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  className={styles.moreItem}
-                  onClick={() => openSettings(item.value)}
-                >
-                  <span className={styles.moreItemIcon}>{item.icon}</span>
-                  <span className={styles.moreItemLabel}>{t(item.label)}</span>
-                  <span className={styles.moreItemChevron}>
-                    <IconChevronRightOutline14 />
-                  </span>
-                </button>
-              ))}
-            </div>
+      {page === 'more' ? (
+        <div
+          className={styles.moreOverlay}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              handleClose()
+            }
+          }}
+        >
+          <div
+            className={styles.moreSheet}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('more')}
+          >
+            <MobileHeader
+              title={t('more')}
+              onBack={handleClose}
+              backLabel={t('backToSessions')}
+            />
+            <div className={styles.moreBody}>{moreList}</div>
           </div>
-        ) : (
+        </div>
+      ) : (
+        <div
+          className={styles.page}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(PAGE_TITLES[page])}
+        >
+          <MobileHeader
+            title={t(PAGE_TITLES[page])}
+            onBack={backSettings}
+            backLabel={t('backToMore')}
+          />
           <div className={styles.contentWrap}>
             <div ref={contentRef} className={styles.content}>
               <div ref={contentBodyRef} className={styles.contentBody}>
@@ -295,8 +318,8 @@ const SettingsContent = ({
               </div>
             ) : null}
           </div>
-        )}
-      </div>
+        </div>
+      )}
       {historyImport.file ? <ImportConfirm historyImport={historyImport} /> : null}
       {historyDelete.opened ? <DeleteAllConfirm historyDelete={historyDelete} /> : null}
     </>
