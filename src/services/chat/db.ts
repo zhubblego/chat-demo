@@ -36,11 +36,7 @@ let dbPromise: Promise<IDBPDatabase<ChatDB>> | null = null
 const storedSummary = (session: Session): StoredSessionSummary => ({
   ...toSessionSummary(session),
   fileIds: [
-    ...new Set(
-      session.messages.flatMap((message) =>
-        message.role === 'user' ? message.files.map((file) => file.id) : []
-      )
-    ),
+    ...new Set(session.messages.flatMap((message) => (message.files ?? []).map((file) => file.id))),
   ],
 })
 

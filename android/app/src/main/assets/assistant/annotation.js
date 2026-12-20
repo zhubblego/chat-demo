@@ -259,17 +259,38 @@
     renderOverlay()
   }
 
+  function fitRect(width, height, frameMeta, image) {
+    var frameW =
+      (frameMeta && frameMeta.imageWidth) ||
+      (image && image.naturalWidth) ||
+      width
+    var frameH =
+      (frameMeta && frameMeta.imageHeight) ||
+      (image && image.naturalHeight) ||
+      height
+    if (!frameW || !frameH) {
+      return { x: 0, y: 0, w: width, h: height }
+    }
+    var scale = Math.min(width / frameW, height / frameH)
+    if (!isFinite(scale) || scale <= 0) {
+      scale = 1
+    }
+    var drawW = frameW * scale
+    var drawH = frameH * scale
+    return {
+      x: (width - drawW) / 2,
+      y: (height - drawH) / 2,
+      w: drawW,
+      h: drawH,
+    }
+  }
+
   function renderOverlay() {
     if (!state.stage || !state.layer) {
       return
     }
     state.layer.destroyChildren()
-    var area = {
-      x: 0,
-      y: 0,
-      w: state.stage.width(),
-      h: state.stage.height(),
-    }
+    var area = fitRect(state.stage.width(), state.stage.height(), state.frameMeta, null)
     drawAnnotations(state.layer, area, true)
     state.layer.batchDraw()
   }
@@ -358,24 +379,7 @@
     var width = Math.max(1, wrap.clientWidth)
     var height = Math.max(1, wrap.clientHeight)
     state.stage.size({ width: width, height: height })
-    var frameW =
-      (state.frameMeta && state.frameMeta.imageWidth) ||
-      (state.image && state.image.naturalWidth) ||
-      width
-    var frameH =
-      (state.frameMeta && state.frameMeta.imageHeight) ||
-      (state.image && state.image.naturalHeight) ||
-      height
-    var scale = Math.min(width / frameW, height / frameH)
-    scale = Math.max(0.01, scale)
-    var drawW = frameW * scale
-    var drawH = frameH * scale
-    state.imageRect = {
-      x: (width - drawW) / 2,
-      y: (height - drawH) / 2,
-      w: drawW,
-      h: drawH,
-    }
+    state.imageRect = fitRect(width, height, state.frameMeta, state.image)
   }
 
   function renderEditor() {

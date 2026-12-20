@@ -416,13 +416,26 @@ class AssistantService : Service() {
                                     "AssistantService",
                                     "AI success answerLength=${aiResult.answer.length} annotations=${aiResult.annotationsJson.length}",
                                 )
-                                AssistantConversationStore.appendMessage(
-                                    this,
-                                    conversationId,
-                                    "assistant",
-                                    aiResult.answer,
-                                    aiConfig.model,
-                                )
+                                val assistantMessageId =
+                                    AssistantConversationStore.appendMessage(
+                                        this,
+                                        conversationId,
+                                        "assistant",
+                                        aiResult.answer,
+                                        aiConfig.model,
+                                    )
+                                if (assistantMessageId != null && aiResult.annotationsJson != "[]") {
+                                    val annotated =
+                                        AssistantAnnotationRenderer.render(frame.bitmap, aiResult.annotationsJson)
+                                    if (annotated != null) {
+                                        AssistantConversationStore.attachImage(
+                                            this,
+                                            conversationId,
+                                            assistantMessageId,
+                                            annotated,
+                                        )
+                                    }
+                                }
                                 hasAiAnnotations = aiResult.annotationsJson != "[]"
                                 publishState(phase = "ready", message = "回答已生成")
                                 overlay?.setStatus("回答已生成", 2000)
@@ -546,7 +559,6 @@ class AssistantService : Service() {
         hasAiAnnotations = false
         overlay?.clearAiOverlay()
         publishState(phase = phase, message = "屏幕方向已变化，已清除标注")
-        overlay?.setStatus("屏幕方向已变化，已清除标注", 2500)
         overlay?.setStatus("屏幕方向已变化，已清除标注", 2500)
         overlay?.reassertControls()
     }

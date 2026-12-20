@@ -85,7 +85,7 @@ class AiEngine(
                     )
                 AssistantLogger.info(
                     "AI",
-                    "ask success answerLength=${result.answer.length} annotationsLength=${result.annotationsJson.length}",
+                    "ask success answerLength=${result.answer.length} annotationsLength=${result.annotationsJson.length} annotations=${result.annotationsJson.take(500)}",
                 )
                 if (!closed) callback(Result.success(result))
             } catch (t: Throwable) {
@@ -205,7 +205,8 @@ class AiEngine(
                         }
                     }.trim()
                 if (text.isEmpty()) throw IllegalStateException("AI 返回内容为空")
-                return parseResponse(text, allowAnnotations)
+                AssistantLogger.info("AI", "response text=${text.replace('\n', ' ').take(400)}")
+                return parseResponse(text, allowAnnotations, cleanBitmap.width, cleanBitmap.height)
             }
         } finally {
             activeCall.compareAndSet(call, null)
@@ -215,6 +216,8 @@ class AiEngine(
     private fun parseResponse(
         raw: String,
         allowAnnotations: Boolean,
+        imageWidth: Int,
+        imageHeight: Int,
     ): AiResult {
         var text = raw.trim()
         if (text.startsWith("```")) {
@@ -232,7 +235,10 @@ class AiEngine(
                 val answer = json.optString("answer").trim()
                 val annotations =
                     if (allowAnnotations) {
-                        normalizeAnnotations(json.optJSONArray("annotations"))
+                        alignAnnotationTypes(
+                            answer,
+                            normalizeAnnotations(json.optJSONArray("annotations"), imageWidth, imageHeight),
+                        )
                     } else {
                         JSONArray()
                     }
@@ -251,14 +257,38 @@ class AiEngine(
         return AiResult(text, "[]")
     }
 
-    private fun normalizeAnnotations(raw: JSONArray?): JSONArray {
+    private enum class CoordScale {
+        UNIT,
+        PERCENT,
+        PERMILLE,
+        PIXELS,
+    }
+
+    private fun normalizeAnnotations(
+        raw: JSONArray?,
+        imageWidth: Int,
+        imageHeight: Int,
+    ): JSONArray {
         val output = JSONArray()
         if (raw == null) return output
+        val scale = detectScale(raw, imageWidth, imageHeight)
+        AssistantLogger.info(
+            "AI",
+            "normalize annotations scale=$scale image=${imageWidth}x$imageHeight raw=${raw.toString().take(500)}",
+        )
         var shapeIndex = 0
         for (i in 0 until raw.length()) {
             if (output.length() >= MAX_ANNOTATIONS) break
             val src = raw.optJSONObject(i) ?: continue
-            val type = src.optString("type").trim().lowercase()
+            val rawType = src.optString("type").trim().lowercase()
+            val type =
+                when (rawType) {
+                    "rectangle", "box", "square", "bbox" -> "rect"
+                    "ellipse", "oval" -> "circle"
+                    "label" -> "text"
+                    "line", "freehand" -> "pen"
+                    else -> rawType
+                }
             val item =
                 JSONObject()
                     .put("id", "ai-${i + 1}")
@@ -267,16 +297,10 @@ class AiEngine(
                     .put("color", normalizeColor(src.optString("color")))
             when (type) {
                 "circle", "rect" -> {
-                    val x = clampUnit(src.optDouble("x", Double.NaN))
-                    val y = clampUnit(src.optDouble("y", Double.NaN))
-                    val w =
-                        clampUnit(
-                            firstDouble(src, "w", "width"),
-                        )
-                    val h =
-                        clampUnit(
-                            firstDouble(src, "h", "height"),
-                        )
+                    val x = normalizeX(src.optDouble("x", Double.NaN), scale, imageWidth)
+                    val y = normalizeY(src.optDouble("y", Double.NaN), scale, imageHeight)
+                    val w = normalizeX(firstDouble(src, "w", "width"), scale, imageWidth)
+                    val h = normalizeY(firstDouble(src, "h", "height"), scale, imageHeight)
                     if (x == null || y == null || w == null || h == null || w <= 0.002 || h <= 0.002) {
                         continue
                     }
@@ -291,10 +315,10 @@ class AiEngine(
                 }
 
                 "arrow" -> {
-                    val x1 = clampUnit(sysX1(src))
-                    val y1 = clampUnit(sysY1(src))
-                    val x2 = clampUnit(sysX2(src))
-                    val y2 = clampUnit(sysY2(src))
+                    val x1 = normalizeX(sysX1(src), scale, imageWidth)
+                    val y1 = normalizeY(sysY1(src), scale, imageHeight)
+                    val x2 = normalizeX(sysX2(src), scale, imageWidth)
+                    val y2 = normalizeY(sysY2(src), scale, imageHeight)
                     if (x1 == null || y1 == null || x2 == null || y2 == null) continue
                     item
                         .put("x1", x1)
@@ -307,8 +331,8 @@ class AiEngine(
                 }
 
                 "text" -> {
-                    val x = clampUnit(src.optDouble("x", Double.NaN))
-                    val y = clampUnit(src.optDouble("y", Double.NaN))
+                    val x = normalizeX(src.optDouble("x", Double.NaN), scale, imageWidth)
+                    val y = normalizeY(src.optDouble("y", Double.NaN), scale, imageHeight)
                     val text = src.optString("text").trim()
                     if (x == null || y == null || text.isEmpty()) continue
                     item.put("x", x).put("y", y).put("text", text.take(80))
@@ -321,8 +345,8 @@ class AiEngine(
                     val normalizedPoints = JSONArray()
                     for (j in 0 until points.length()) {
                         val p = points.optJSONObject(j) ?: continue
-                        val x = clampUnit(p.optDouble("x", Double.NaN)) ?: continue
-                        val y = clampUnit(p.optDouble("y", Double.NaN)) ?: continue
+                        val x = normalizeX(p.optDouble("x", Double.NaN), scale, imageWidth) ?: continue
+                        val y = normalizeY(p.optDouble("y", Double.NaN), scale, imageHeight) ?: continue
                         normalizedPoints.put(JSONObject().put("x", x).put("y", y))
                     }
                     if (normalizedPoints.length() < 2) continue
@@ -336,6 +360,93 @@ class AiEngine(
             output.put(item)
         }
         return output
+    }
+
+    private fun detectScale(
+        raw: JSONArray,
+        imageWidth: Int,
+        imageHeight: Int,
+    ): CoordScale {
+        var maxValue = 0.0
+        var hasValue = false
+        fun scan(value: Double) {
+            if (value.isNaN() || value.isInfinite()) return
+            hasValue = true
+            if (value > maxValue) maxValue = value
+        }
+        for (i in 0 until raw.length()) {
+            val src = raw.optJSONObject(i) ?: continue
+            for (key in COORD_KEYS) {
+                if (src.has(key)) scan(src.optDouble(key, Double.NaN))
+            }
+            val points = src.optJSONArray("points")
+            if (points != null) {
+                for (j in 0 until points.length()) {
+                    val point = points.optJSONObject(j) ?: continue
+                    if (point.has("x")) scan(point.optDouble("x", Double.NaN))
+                    if (point.has("y")) scan(point.optDouble("y", Double.NaN))
+                }
+            }
+        }
+        if (!hasValue || maxValue <= 1.0001) return CoordScale.UNIT
+        if (maxValue <= 100.0) return CoordScale.PERCENT
+        if (maxValue <= 1000.0) return CoordScale.PERMILLE
+        if (imageWidth > 0 && imageHeight > 0) return CoordScale.PIXELS
+        return CoordScale.PERMILLE
+    }
+
+    private fun normalizeX(
+        value: Double,
+        scale: CoordScale,
+        imageWidth: Int,
+    ): Double? {
+        if (value.isNaN() || value.isInfinite()) return null
+        val normalized =
+            when (scale) {
+                CoordScale.UNIT -> value
+                CoordScale.PERCENT -> value / 100.0
+                CoordScale.PERMILLE -> value / 1000.0
+                CoordScale.PIXELS -> if (imageWidth > 0) value / imageWidth else return null
+            }
+        return normalized.coerceIn(0.0, 1.0)
+    }
+
+    private fun normalizeY(
+        value: Double,
+        scale: CoordScale,
+        imageHeight: Int,
+    ): Double? {
+        if (value.isNaN() || value.isInfinite()) return null
+        val normalized =
+            when (scale) {
+                CoordScale.UNIT -> value
+                CoordScale.PERCENT -> value / 100.0
+                CoordScale.PERMILLE -> value / 1000.0
+                CoordScale.PIXELS -> if (imageHeight > 0) value / imageHeight else return null
+            }
+        return normalized.coerceIn(0.0, 1.0)
+    }
+
+    private fun alignAnnotationTypes(
+        answer: String,
+        annotations: JSONArray,
+    ): JSONArray {
+        val wantsRect = Regex("方框|矩形|正方形|框出|框住|画框|用框").containsMatchIn(answer)
+        val wantsCircle = Regex("圆圈|圆形|椭圆|画圈|画个圈").containsMatchIn(answer)
+        val target =
+            when {
+                wantsRect && !wantsCircle -> "rect"
+                wantsCircle && !wantsRect -> "circle"
+                else -> return annotations
+            }
+        for (i in 0 until annotations.length()) {
+            val item = annotations.optJSONObject(i) ?: continue
+            val current = item.optString("type")
+            if ((current == "circle" && target == "rect") || (current == "rect" && target == "circle")) {
+                item.put("type", target)
+            }
+        }
+        return annotations
     }
 
     private fun sysX1(src: JSONObject): Double {
@@ -367,11 +478,6 @@ class AiEngine(
         return src.optDouble(secondary, Double.NaN)
     }
 
-    private fun clampUnit(value: Double): Double? {
-        if (value.isNaN() || value.isInfinite()) return null
-        return value.coerceIn(0.0, 1.0)
-    }
-
     private fun normalizeColor(raw: String): String = if (Regex("^#[0-9a-fA-F]{6}$").matches(raw.trim())) raw.trim() else DEFAULT_COLOR
 
     private fun safeEndpoint(raw: String): String {
@@ -400,10 +506,12 @@ class AiEngine(
     companion object {
         private const val MAX_ANNOTATIONS = 8
         private const val DEFAULT_COLOR = "#3964FE"
+        private val COORD_KEYS =
+            listOf("x", "y", "w", "h", "width", "height", "x1", "y1", "x2", "y2", "toX", "toY")
         private val JSON = "application/json; charset=utf-8".toMediaType()
         private val ANNOTATION_INTENT =
             Regex(
-                "标注|圈出|圈一下|画圈|画个?圈|箭头|标出|标记|指出|指示|指一下|在哪|哪里|哪个位置|点哪|按哪|点击哪|怎么点|highlight|mark|circle|arrow|annotate|annotation|draw|point out|indicate|where",
+                "标注|圈出|圈一下|圈住|画圈|画个?圈|方框|矩形|框出|框住|画框|箭头|标出|标记|指出|指示|指一下|在哪|哪里|哪个位置|点哪|按哪|点击哪|怎么点|highlight|mark|circle|rect|box|arrow|annotate|annotation|draw|point out|indicate|where",
                 RegexOption.IGNORE_CASE,
             )
 
@@ -419,10 +527,11 @@ class AiEngine(
             只返回一个 JSON 对象，不要输出 Markdown 代码块或额外解释，格式如下：
             {"answer":"给用户的文字回答","annotations":[{"type":"circle","x":0.1,"y":0.2,"w":0.3,"h":0.2,"label":"1"},{"type":"arrow","x1":0.5,"y1":0.8,"x2":0.2,"y2":0.3,"label":"2"},{"type":"text","x":0.1,"y":0.1,"text":"说明文字"}]}
             规则：
-            1. 所有坐标都是相对截图左上角的 0~1 归一化数值；circle/rect 使用左上角 x,y 与宽高 w,h；arrow 从 x1,y1 指向 x2,y2。
+            1. 所有坐标严格使用相对截图左上角的 0~1 小数，禁止使用 0~100、0~1000 或像素坐标；circle/rect 使用左上角 x,y 与宽高 w,h；arrow 从 x1,y1 指向 x2,y2。
             2. 标注类型只能是 circle、rect、arrow、text；最多 5 个；没有明确位置时 annotations 为空数组。
-            3. circle/rect/arrow 的 label 使用从 1 开始的编号；回答中可以用编号说明。
-            4. 不要虚构屏幕上不存在的内容；看不清或不允许截屏时直接说明。
+            3. 形状必须与回答文字一致：回答写“方框/矩形/框出”时必须使用 rect；回答写“圆圈/圆形/圈出”时必须使用 circle；例如回答“我用方框圈出”则应返回 type=rect，不能返回 circle。
+            4. circle/rect/arrow 的 label 使用从 1 开始的编号；回答中可以用编号说明。
+            5. 不要虚构屏幕上不存在的内容；看不清或不允许截屏时直接说明。
             """.trimIndent()
     }
 }

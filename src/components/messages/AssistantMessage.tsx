@@ -15,6 +15,7 @@ import { SiteThumbnails } from '../search/SiteLogo.js'
 import { toggleSearchPanel, useSearchPanel } from '../search/searchPanelState.js'
 import { ReadAloudButton } from './ReadAloudButton.js'
 import { CopyButton } from './CopyButton.js'
+import { MessageFile } from './MessageFile.js'
 import { ReplyArea } from './ReplyArea.js'
 import { useReplyView } from './useReplyView.js'
 import {
@@ -122,6 +123,13 @@ export const AssistantMessage = memo(function AssistantMessage({
               </>
             ) : null}
           </span>
+        </div>
+      ) : null}
+      {message.files && message.files.length > 0 ? (
+        <div className={styles.files}>
+          {message.files.map((file) => (
+            <MessageFile key={file.id} file={file} onRetry={null} />
+          ))}
         </div>
       ) : null}
       {!streaming && !refused && view.searchResults.length > 0 ? (

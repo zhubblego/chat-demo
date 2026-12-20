@@ -60,6 +60,8 @@ class AssistantConfigTest {
         assertEquals(false, AiEngine.shouldAnnotate("Yeah."))
         assertEquals(true, AiEngine.shouldAnnotate("我应该点哪里？"))
         assertEquals(true, AiEngine.shouldAnnotate("帮我圈出登录按钮"))
+        assertEquals(true, AiEngine.shouldAnnotate("用方框圈出薇恩"))
+        assertEquals(true, AiEngine.shouldAnnotate("把薇恩框住"))
         assertEquals(true, AiEngine.shouldAnnotate("Where should I tap?"))
     }
 }

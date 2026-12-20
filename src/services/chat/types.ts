@@ -77,6 +77,8 @@ export type AssistantMessage = MessageBranch & {
   id: string
   role: 'assistant'
   createdAt: number
+  /** 助手回答附带的结果截图等图片（可选） */
+  files?: FileAttachment[]
   /** 未记录模型时为 null，续写使用当前默认模型。 */
   model: ChatModel | null
   /** 记录请求使用的提供商 id，续写沿用原提供商 */

@@ -4,8 +4,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
+import android.util.DisplayMetrics
 import android.os.Looper
 import android.text.InputType
 import android.util.Log
@@ -225,7 +227,7 @@ class AssistantOverlayController(
                     }
                 elevation = dp(6).toFloat()
             }
-        val metrics = context.resources.displayMetrics
+        val metrics = realDisplayMetrics()
         val params =
             WindowManager
                 .LayoutParams(
@@ -293,7 +295,7 @@ class AssistantOverlayController(
 
     private fun showPanelInternal() {
         if (!attached || capturing || editorOpen || dialogOpen) return
-        val metrics = context.resources.displayMetrics
+        val metrics = realDisplayMetrics()
         val panelWidth = minOf(dp(288), metrics.widthPixels - dp(24))
         val existing = panelView
         val panel = existing ?: buildPanelView().also { panelView = it }
@@ -497,7 +499,7 @@ class AssistantOverlayController(
                     background = roundedBackground(0xE61B1B1C.toInt(), 0, 16)
                     elevation = dp(6).toFloat()
                 }
-            val metrics = context.resources.displayMetrics
+            val metrics = realDisplayMetrics()
             val params =
                 WindowManager
                     .LayoutParams(
@@ -619,7 +621,7 @@ class AssistantOverlayController(
             overlayLoaded = false
         }
         val web = aiOverlayView ?: return
-        val metrics = context.resources.displayMetrics
+        val metrics = realDisplayMetrics()
         val params =
             WindowManager
                 .LayoutParams(
@@ -707,7 +709,7 @@ class AssistantOverlayController(
                 view.webChromeClient = AssistantWebChromeClient()
                 editorLoaded = false
             }
-        val metrics = context.resources.displayMetrics
+        val metrics = realDisplayMetrics()
         val params =
             WindowManager
                 .LayoutParams(
@@ -777,7 +779,7 @@ class AssistantOverlayController(
         removeView(ballView)
         removeView(panelView)
         removeView(statusView)
-        val metrics = context.resources.displayMetrics
+        val metrics = realDisplayMetrics()
         val scrim =
             FrameLayout(context).apply {
                 setBackgroundColor(0x66000000)
@@ -982,6 +984,21 @@ class AssistantOverlayController(
             }
             return true
         }
+    }
+
+    private fun realDisplayMetrics(): DisplayMetrics {
+        val metrics = DisplayMetrics()
+        try {
+            val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+            val display = dm?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            if (display != null) {
+                @Suppress("DEPRECATION")
+                display.getRealMetrics(metrics)
+                if (metrics.widthPixels > 0 && metrics.heightPixels > 0) return metrics
+            }
+        } catch (_: Throwable) {
+        }
+        return context.resources.displayMetrics
     }
 
     private fun overlayType(): Int = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY

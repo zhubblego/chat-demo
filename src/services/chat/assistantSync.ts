@@ -61,6 +61,37 @@ const dataUrlToBlob = (dataUrl: string): Blob | null => {
   }
 }
 
+const buildAttachments = (
+  conversationId: string,
+  message: RawAssistantMessage,
+  time: number,
+  bridge: ConversationBridge,
+  files: StoredFile[]
+): FileAttachment[] => {
+  const messageId = typeof message.id === 'string' ? message.id : ''
+  if (!messageId || !message.imageFile || typeof bridge.getConversationImage !== 'function') {
+    return []
+  }
+  const dataUrl = bridge.getConversationImage(conversationId, messageId)
+  const blob = dataUrl ? dataUrlToBlob(dataUrl) : null
+  if (!blob) {
+    return []
+  }
+  const fileId = `assistant-file-${conversationId}-${messageId}`
+  files.push({ id: fileId, blob })
+  return [
+    {
+      id: fileId,
+      serverId: fileId,
+      imageSizeChecked: true,
+      name: `screenshot-${time}.jpg`,
+      size: blob.size,
+      isImage: true,
+      mimeType: blob.type || 'image/jpeg',
+    },
+  ]
+}
+
 const buildSession = (
   raw: RawAssistantConversation,
   bridge: ConversationBridge
@@ -85,26 +116,8 @@ const buildSession = (
       Number.isFinite(message.createdAt) ? Number(message.createdAt) : lastTime
     )
     lastTime = time
+    const attachments = buildAttachments(conversationId, message, time, bridge, files)
     if (message.role === 'user') {
-      const attachments: FileAttachment[] = []
-      const messageId = typeof message.id === 'string' ? message.id : ''
-      if (messageId && message.imageFile && typeof bridge.getConversationImage === 'function') {
-        const dataUrl = bridge.getConversationImage(conversationId, messageId)
-        const blob = dataUrl ? dataUrlToBlob(dataUrl) : null
-        if (blob) {
-          const fileId = `assistant-file-${conversationId}-${messageId}`
-          files.push({ id: fileId, blob })
-          attachments.push({
-            id: fileId,
-            serverId: fileId,
-            imageSizeChecked: true,
-            name: `screenshot-${time}.jpg`,
-            size: blob.size,
-            isImage: true,
-            mimeType: blob.type || 'image/jpeg',
-          })
-        }
-      }
       messages.push({
         id: createId(),
         role: 'user',
@@ -125,6 +138,7 @@ const buildSession = (
         prefix: true,
         status: 'done',
         blocks: [{ type: 'text', text }],
+        ...(attachments.length > 0 ? { files: attachments } : {}),
       })
     }
   }
