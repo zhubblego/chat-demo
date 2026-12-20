@@ -267,7 +267,6 @@
     margin-top: 16px;
   }
 
-
   .sectionHeader {
     padding: 4px 10px 3px;
     font-size: 14px;
@@ -297,5 +296,39 @@
     margin-left: 10px;
     font-size: 16px;
     line-height: 22px;
+  }
+}
+
+@media not all and (min-width: 768px) {
+  .toolbar {
+    width: 56px;
+    padding: 8px 0 10px;
+  }
+
+  .toolbarButton {
+    width: 48px;
+    height: 48px;
+  }
+
+  .toolbarIcon svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .toolbarLabel {
+    font-size: 10px;
+    line-height: 14px;
+  }
+
+  .drawer {
+    left: 56px;
+  }
+
+  .drawerMask {
+    left: 56px;
+  }
+
+  .mobile {
+    max-width: calc(100vw - 72px);
   }
 }

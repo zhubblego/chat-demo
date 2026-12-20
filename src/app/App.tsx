@@ -76,14 +76,8 @@ export const App = () => {
   return (
     <>
       <div ref={frameRef} className={styles.frame}>
-        {isMobile ? (
-          <MobileSider />
-        ) : (
-          <>
-            <SideToolbar />
-            {siderCollapsed ? null : <Sider />}
-          </>
-        )}
+        <SideToolbar />
+        {isMobile ? <MobileSider /> : siderCollapsed ? null : <Sider />}
         <main className={styles.main}>
           {saveError ? (
             <div className={styles.saveError} role="alert">
