@@ -508,7 +508,7 @@ class AssistantService : Service() {
         mainHandler.postDelayed(
             {
                 if (!running) return@postDelayed
-                manager.captureFrameAfter(hideTime, 2200) { result ->
+                manager.captureFrameAfter(hideTime, 2800) { result ->
                     mainHandler.post {
                         controller.restoreAfterCapture()
                         callback(result)

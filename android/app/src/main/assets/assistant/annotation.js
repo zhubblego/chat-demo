@@ -260,14 +260,8 @@
   }
 
   function fitRect(width, height, frameMeta, image) {
-    var frameW =
-      (frameMeta && frameMeta.imageWidth) ||
-      (image && image.naturalWidth) ||
-      width
-    var frameH =
-      (frameMeta && frameMeta.imageHeight) ||
-      (image && image.naturalHeight) ||
-      height
+    var frameW = (frameMeta && frameMeta.imageWidth) || (image && image.naturalWidth) || width
+    var frameH = (frameMeta && frameMeta.imageHeight) || (image && image.naturalHeight) || height
     if (!frameW || !frameH) {
       return { x: 0, y: 0, w: width, h: height }
     }

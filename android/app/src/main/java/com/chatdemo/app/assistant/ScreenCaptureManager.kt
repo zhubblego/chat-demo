@@ -104,6 +104,7 @@ class ScreenCaptureManager(
         val minTimestampNs: Long,
         val timeoutMs: Long,
         val callback: (CaptureResult) -> Unit,
+        val retried: Boolean = false,
     ) {
         val startedNs: Long = System.nanoTime()
         var timeoutRunnable: Runnable? = null
@@ -183,6 +184,8 @@ class ScreenCaptureManager(
             captureHandler = Handler(captureThread?.looper ?: android.os.Looper.getMainLooper())
             createCapturePipeline()
             registerDisplayListener()
+            // 授权弹窗/切应用期间屏幕可能已经旋转过，监听器注册后不会补发事件，主动校准一次
+            mainHandler.postDelayed({ handleDisplayChanged() }, 300L)
             AssistantLogger.info(
                 "Capture",
                 "capture started ${width}x$height dpi=$densityDpi rotation=$rotation",
@@ -215,7 +218,17 @@ class ScreenCaptureManager(
             callback(CaptureResult.CapturedContentHidden)
             return
         }
-        val request = PendingCapture(minTimestampNs, timeoutMs, callback)
+        refreshDisplayIfNeeded()
+        startCaptureRequest(minTimestampNs, timeoutMs, callback, false)
+    }
+
+    private fun startCaptureRequest(
+        minTimestampNs: Long,
+        timeoutMs: Long,
+        callback: (CaptureResult) -> Unit,
+        retried: Boolean,
+    ) {
+        val request = PendingCapture(minTimestampNs, timeoutMs, callback, retried)
         synchronized(pendingLock) {
             pending?.let { old ->
                 old.timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -234,12 +247,34 @@ class ScreenCaptureManager(
                         }
                     }
                 if (timedOut) {
-                    AssistantLogger.warn("Capture", "capture timeout after ${timeoutMs}ms without fresh frame")
-                    mainHandler.post { callback(CaptureResult.NoFreshFrame) }
+                    if (!request.retried && refreshDisplayIfNeeded()) {
+                        AssistantLogger.warn(
+                            "Capture",
+                            "capture timeout after ${timeoutMs}ms, display updated to ${width}x$height rotation=$rotation, retrying",
+                        )
+                        startCaptureRequest(minTimestampNs, timeoutMs, callback, true)
+                    } else {
+                        val current = displayMetrics()
+                        AssistantLogger.warn(
+                            "Capture",
+                            "capture timeout after ${timeoutMs}ms without fresh frame capture=${width}x$height rotation=$rotation current=${current.width}x${current.height} rotation=${current.rotation}",
+                        )
+                        mainHandler.post { callback(CaptureResult.NoFreshFrame) }
+                    }
                 }
             }
         request.timeoutRunnable = timeout
         mainHandler.postDelayed(timeout, timeoutMs)
+    }
+
+    /** 检查真实显示尺寸/旋转是否与采集管线一致；不一致时立即 resize 并返回 true */
+    private fun refreshDisplayIfNeeded(): Boolean {
+        if (!isActive || released) return false
+        val (w, h, _, r) = displayMetrics()
+        if (w <= 0 || h <= 0) return false
+        if (w == width && h == height && r == rotation) return false
+        handleDisplayChanged()
+        return width == w && height == h && rotation == r
     }
 
     private fun createCapturePipeline() {

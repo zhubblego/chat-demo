@@ -85,7 +85,9 @@ class AiEngine(
                     )
                 AssistantLogger.info(
                     "AI",
-                    "ask success answerLength=${result.answer.length} annotationsLength=${result.annotationsJson.length} annotations=${result.annotationsJson.take(500)}",
+                    "ask success answerLength=${result.answer.length} annotationsLength=${result.annotationsJson.length} annotations=${result.annotationsJson.take(
+                        500,
+                    )}",
                 )
                 if (!closed) callback(Result.success(result))
             } catch (t: Throwable) {
@@ -369,6 +371,7 @@ class AiEngine(
     ): CoordScale {
         var maxValue = 0.0
         var hasValue = false
+
         fun scan(value: Double) {
             if (value.isNaN() || value.isInfinite()) return
             hasValue = true
