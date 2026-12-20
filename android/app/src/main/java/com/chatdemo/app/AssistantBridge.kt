@@ -81,8 +81,10 @@ class AssistantBridge(
     }
 
     @JavascriptInterface
-    fun getConversationImage(conversationId: String, messageId: String): String? =
-        AssistantConversationStore.imageDataUrl(activity, conversationId, messageId)
+    fun getConversationImage(
+        conversationId: String,
+        messageId: String,
+    ): String? = AssistantConversationStore.imageDataUrl(activity, conversationId, messageId)
 
     companion object {
         @JvmStatic

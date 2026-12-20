@@ -88,11 +88,7 @@ const buildSession = (
     if (message.role === 'user') {
       const attachments: FileAttachment[] = []
       const messageId = typeof message.id === 'string' ? message.id : ''
-      if (
-        messageId &&
-        message.imageFile &&
-        typeof bridge.getConversationImage === 'function'
-      ) {
+      if (messageId && message.imageFile && typeof bridge.getConversationImage === 'function') {
         const dataUrl = bridge.getConversationImage(conversationId, messageId)
         const blob = dataUrl ? dataUrlToBlob(dataUrl) : null
         if (blob) {
