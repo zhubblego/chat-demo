@@ -523,7 +523,7 @@ class AssistantService : Service() {
         when (result) {
             is CaptureResult.Success -> ""
             CaptureResult.PermissionLost -> "屏幕采集已失效，请重新启动助手"
-            CaptureResult.NoFreshFrame -> "无法获取新的屏幕画面，请重试"
+            CaptureResult.NoFreshFrame -> "无法获取共享应用画面，请确认共享应用在前台且未禁止截屏后重试"
             CaptureResult.InvalidSize -> "当前屏幕尺寸无效，无法截图"
             CaptureResult.SecureOrBlackFrame -> "当前应用不允许截屏或暂时无法获取画面"
             CaptureResult.CapturedContentHidden -> "共享应用当前不在前台，请切回共享应用"

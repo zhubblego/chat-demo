@@ -88,6 +88,7 @@ class ScreenCaptureManager(
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
     private val frameCounter = AtomicInteger(0)
+    private val framesSeen = AtomicInteger(0)
     private val timeFormat = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
 
     private var projection: MediaProjection? = null
@@ -171,6 +172,7 @@ class ScreenCaptureManager(
             }
             projection = mediaProjection
             mediaProjection.registerCallback(projectionCallback, mainHandler)
+            framesSeen.set(0)
             val (w, h, dpi, r) = displayMetrics()
             if (w <= 0 || h <= 0) {
                 release()
@@ -185,7 +187,16 @@ class ScreenCaptureManager(
             createCapturePipeline()
             registerDisplayListener()
             // 授权弹窗/切应用期间屏幕可能已经旋转过，监听器注册后不会补发事件，主动校准一次
-            mainHandler.postDelayed({ handleDisplayChanged() }, 300L)
+            mainHandler.postDelayed(
+                {
+                    handleDisplayChanged()
+                    if (isActive && !released && framesSeen.get() == 0) {
+                        AssistantLogger.warn("Capture", "no frames after start, resetting capture surface")
+                        resetCaptureSurface(width, height, densityDpi)
+                    }
+                },
+                600L,
+            )
             AssistantLogger.info(
                 "Capture",
                 "capture started ${width}x$height dpi=$densityDpi rotation=$rotation",
@@ -219,6 +230,11 @@ class ScreenCaptureManager(
             return
         }
         refreshDisplayIfNeeded()
+        if (framesSeen.get() == 0) {
+            AssistantLogger.warn("Capture", "capture requested with no frames seen yet, resetting capture surface")
+            resetCaptureSurface(width, height, densityDpi)
+        }
+        AssistantLogger.info("Capture", "capture request ${width}x$height rotation=$rotation framesSeen=${framesSeen.get()}")
         startCaptureRequest(minTimestampNs, timeoutMs, callback, false)
     }
 
@@ -247,17 +263,26 @@ class ScreenCaptureManager(
                         }
                     }
                 if (timedOut) {
-                    if (!request.retried && refreshDisplayIfNeeded()) {
-                        AssistantLogger.warn(
-                            "Capture",
-                            "capture timeout after ${timeoutMs}ms, display updated to ${width}x$height rotation=$rotation, retrying",
-                        )
+                    if (!request.retried) {
+                        val resized = refreshDisplayIfNeeded()
+                        if (resized) {
+                            AssistantLogger.warn(
+                                "Capture",
+                                "capture timeout after ${timeoutMs}ms, display updated to ${width}x$height rotation=$rotation, retrying",
+                            )
+                        } else {
+                            AssistantLogger.warn(
+                                "Capture",
+                                "capture timeout after ${timeoutMs}ms (framesSeen=${framesSeen.get()}), resetting capture surface and retrying",
+                            )
+                            resetCaptureSurface(width, height, densityDpi)
+                        }
                         startCaptureRequest(minTimestampNs, timeoutMs, callback, true)
                     } else {
                         val current = displayMetrics()
                         AssistantLogger.warn(
                             "Capture",
-                            "capture timeout after ${timeoutMs}ms without fresh frame capture=${width}x$height rotation=$rotation current=${current.width}x${current.height} rotation=${current.rotation}",
+                            "capture timeout after ${timeoutMs}ms without fresh frame capture=${width}x$height rotation=$rotation current=${current.width}x${current.height} rotation=${current.rotation} framesSeen=${framesSeen.get()}",
                         )
                         mainHandler.post { callback(CaptureResult.NoFreshFrame) }
                     }
@@ -277,10 +302,12 @@ class ScreenCaptureManager(
         return width == w && height == h && rotation == r
     }
 
-    private fun createCapturePipeline() {
-        val handler = captureHandler ?: return
-        val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
-        imageReader = reader
+    private fun createReader(
+        readerWidth: Int,
+        readerHeight: Int,
+        handler: Handler,
+    ): ImageReader {
+        val reader = ImageReader.newInstance(readerWidth, readerHeight, PixelFormat.RGBA_8888, 2)
         reader.setOnImageAvailableListener({ imageReader ->
             val image =
                 try {
@@ -297,6 +324,13 @@ class ScreenCaptureManager(
                 }
             }
         }, handler)
+        return reader
+    }
+
+    private fun createCapturePipeline() {
+        val handler = captureHandler ?: return
+        val reader = createReader(width, height, handler)
+        imageReader = reader
         virtualDisplay =
             projection?.createVirtualDisplay(
                 "AssistantScreenCapture",
@@ -310,7 +344,36 @@ class ScreenCaptureManager(
             )
     }
 
+    private fun resetCaptureSurface(
+        newWidth: Int,
+        newHeight: Int,
+        newDpi: Int,
+    ) {
+        if (!isActive || released) return
+        try {
+            val handler = captureHandler ?: return
+            val display = virtualDisplay ?: return
+            val oldReader = imageReader
+            val newReader = createReader(newWidth, newHeight, handler)
+            display.resize(newWidth, newHeight, newDpi)
+            display.setSurface(newReader.surface)
+            imageReader = newReader
+            try {
+                oldReader?.setOnImageAvailableListener(null, null)
+            } catch (_: Throwable) {
+            }
+            try {
+                oldReader?.close()
+            } catch (_: Throwable) {
+            }
+            AssistantLogger.info("Capture", "capture surface reset ${newWidth}x$newHeight")
+        } catch (t: Throwable) {
+            AssistantLogger.error("Capture", "capture surface reset failed", t)
+        }
+    }
+
     private fun handleImage(image: Image) {
+        framesSeen.incrementAndGet()
         val timestamp = image.timestamp
         val request =
             synchronized(pendingLock) {
@@ -413,23 +476,7 @@ class ScreenCaptureManager(
             val handler = captureHandler ?: return
             val display = virtualDisplay ?: return
             val oldReader = imageReader
-            val newReader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
-            newReader.setOnImageAvailableListener({ reader ->
-                val image =
-                    try {
-                        reader.acquireLatestImage()
-                    } catch (_: Throwable) {
-                        null
-                    } ?: return@setOnImageAvailableListener
-                try {
-                    handleImage(image)
-                } finally {
-                    try {
-                        image.close()
-                    } catch (_: Throwable) {
-                    }
-                }
-            }, handler)
+            val newReader = createReader(w, h, handler)
             // Android 14+ 禁止对同一个 MediaProjection 再次调用 createVirtualDisplay；
             // 与 WebRTC ScreenCapturerAndroid 一致，旋转时 resize 并切换 Surface。
             display.resize(w, h, dpi)
