@@ -3,48 +3,6 @@
   width: 100%;
 }
 
-.inputActions {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 2px);
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.inputActionButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 50%;
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-primary);
-  cursor: pointer;
-  user-select: none;
-  outline: none;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-  transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out);
-
-  svg {
-    width: 16px;
-    height: 16px;
-  }
-
-  &:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-  }
-
-  &:focus-visible {
-    box-shadow: 0 0 0 2px var(--dsw-alias-button-primary-fill);
-  }
-}
-
 .wrapper {
   --line-height: 24px;
   --input-padding-top: 12px;

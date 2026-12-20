@@ -10,8 +10,8 @@ android {
         applicationId = "com.chatdemo.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 19
-        versionName = "0.3.0"
+        versionCode = 20
+        versionName = "0.3.1"
     }
 
     buildTypes {

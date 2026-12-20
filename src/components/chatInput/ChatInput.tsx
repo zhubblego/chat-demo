@@ -5,11 +5,10 @@ import {
   IconPaperclipOutline16,
   IconSendOutline16,
   IconStopFill16,
-  NewChatIcon,
 } from '../base/icons.js'
 import { setSearch, useSettings } from '../../services/settings.js'
 import { useIsMobile } from '../../app/viewport.js'
-import { newChat, sendMessage, stopReply, useChatStore } from '../../services/chat/store.js'
+import { sendMessage, stopReply, useChatStore } from '../../services/chat/store.js'
 import {
   addDraftFiles,
   EMPTY_DRAFT,
@@ -24,7 +23,6 @@ import { stopReadAloud } from '../../services/speech/readAloud.js'
 import { IconButton } from '../base/IconButton.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { ensureModelSelection } from '../settings/settingsDialogState.js'
-import { closeHistory } from '../sider/historyPanelState.js'
 import { DragMask, useFileDrop } from './DragMask.js'
 import { showToast } from '../base/toastState.js'
 import { ACCEPT, useUploads } from '../../services/attachments.js'
@@ -136,21 +134,6 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
 
   return (
     <div className={styles.inputRoot}>
-      <div className={styles.inputActions}>
-        <Tooltip content={t('newChatAction')} placement="bottom">
-          <button
-            type="button"
-            className={styles.inputActionButton}
-            aria-label={t('newChatAction')}
-            onClick={() => {
-              newChat()
-              closeHistory()
-            }}
-          >
-            <NewChatIcon />
-          </button>
-        </Tooltip>
-      </div>
       <div
         className={clsx(styles.wrapper, sessionId === null ? styles.home : styles.session)}
         onClick={(event) => {
