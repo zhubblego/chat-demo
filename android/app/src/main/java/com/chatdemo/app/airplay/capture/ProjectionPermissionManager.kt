@@ -27,7 +27,6 @@ class ProjectionPermissionManager(
             manager.createScreenCaptureIntent()
         }
 
-
     fun isValidResult(
         resultCode: Int,
         data: Intent?,

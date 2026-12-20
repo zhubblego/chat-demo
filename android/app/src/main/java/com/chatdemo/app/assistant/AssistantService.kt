@@ -514,8 +514,7 @@ class AssistantService : Service() {
         }
     }
 
-    private fun isProtectedBlur(frame: CapturedFrame): Boolean =
-        frame.meta.edgeScore < PROTECTED_BLUR_THRESHOLD
+    private fun isProtectedBlur(frame: CapturedFrame): Boolean = frame.meta.edgeScore < PROTECTED_BLUR_THRESHOLD
 
     private fun handleProtectedBlur(frame: CapturedFrame) {
         isAnalyzing = false
