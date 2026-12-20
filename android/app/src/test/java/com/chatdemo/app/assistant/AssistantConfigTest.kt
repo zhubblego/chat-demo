@@ -53,4 +53,13 @@ class AssistantConfigTest {
         assertNull(AssistantConfig.fromJson("not-json"))
         assertNull(AssistantConfig.fromJson(null))
     }
+
+    @Test
+    fun annotationsOnlyRequestedExplicitly() {
+        assertEquals(false, AiEngine.shouldAnnotate("这个按钮是干什么的？"))
+        assertEquals(false, AiEngine.shouldAnnotate("Yeah."))
+        assertEquals(true, AiEngine.shouldAnnotate("我应该点哪里？"))
+        assertEquals(true, AiEngine.shouldAnnotate("帮我圈出登录按钮"))
+        assertEquals(true, AiEngine.shouldAnnotate("Where should I tap?"))
+    }
 }

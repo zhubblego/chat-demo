@@ -200,7 +200,16 @@ class AssistantOverlayController(
     }
 
     private fun showBallInternal() {
-        if (!attached || capturing || editorOpen || dialogOpen || ballView != null) return
+        if (!attached || capturing || editorOpen || dialogOpen) return
+        val existing = ballView
+        if (existing != null) {
+            val params = ballParams
+            if (existing.parent == null && params != null) {
+                addView(existing, params)
+                AssistantLogger.info("Overlay", "re-attach floating ball")
+            }
+            return
+        }
         val size = dp(52)
         val view =
             TextView(context).apply {
@@ -283,10 +292,11 @@ class AssistantOverlayController(
     }
 
     private fun showPanelInternal() {
-        if (!attached || capturing || editorOpen || dialogOpen || panelView != null) return
+        if (!attached || capturing || editorOpen || dialogOpen) return
         val metrics = context.resources.displayMetrics
         val panelWidth = minOf(dp(288), metrics.widthPixels - dp(24))
-        val panel = panelView ?: buildPanelView().also { panelView = it }
+        val existing = panelView
+        val panel = existing ?: buildPanelView().also { panelView = it }
         val params =
             WindowManager
                 .LayoutParams(
@@ -304,7 +314,19 @@ class AssistantOverlayController(
                 }
         panelParams = params
         addView(panel, params)
+        if (existing != null && existing.parent != null) {
+            AssistantLogger.info("Overlay", "re-attach assistant panel")
+        }
         panelStatusText?.text = currentStatus ?: "就绪"
+    }
+
+    fun reassertControls() {
+        if (!attached || capturing || editorOpen || dialogOpen) return
+        if (panelOpen) {
+            if (panelView?.parent == null) showPanelInternal()
+        } else if (ballView?.parent == null) {
+            showBallInternal()
+        }
     }
 
     private fun buildPanelView(): View {
@@ -524,6 +546,10 @@ class AssistantOverlayController(
         if (panelOpen) showPanelInternal() else showBallInternal()
         if (restoreAfterCapture.aiVisible && aiOverlayVisible) attachAiOverlay()
         if (restoreAfterCapture.status != null) showStatusInternal(restoreAfterCapture.status!!)
+        AssistantLogger.info(
+            "Overlay",
+            "restore after capture panelOpen=$panelOpen panelAttached=${panelView?.parent != null} ballAttached=${ballView?.parent != null}",
+        )
     }
 
     fun showAiOverlay(
@@ -577,6 +603,7 @@ class AssistantOverlayController(
         aiOverlayVisible = false
         removeView(aiOverlayView)
         if (notify && wasVisible) callbacks.onAiAnnotationsCleared()
+        reassertControls()
     }
 
     private fun attachAiOverlay() {

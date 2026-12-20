@@ -66,13 +66,23 @@ class AiEngine(
         }
         if (closed) return
         cancel()
+        val allowAnnotations = shouldAnnotate(question)
         AssistantLogger.info(
             "AI",
-            "ask start model=${ai.model} endpoint=${safeEndpoint(ai.baseURL)} clean=${cleanBitmap.width}x${cleanBitmap.height} annotations=${humanAnnotationsJson?.length ?: 0} annotatedImage=${!annotatedDataUrl.isNullOrBlank()} question=${question.take(160)}",
+            "ask start model=${ai.model} endpoint=${safeEndpoint(ai.baseURL)} clean=${cleanBitmap.width}x${cleanBitmap.height} annotations=${humanAnnotationsJson?.length ?: 0} annotatedImage=${!annotatedDataUrl
+                .isNullOrBlank()} allowAnnotations=$allowAnnotations question=${question.take(160)}",
         )
         executor.execute {
             try {
-                val result = askBlocking(ai, cleanBitmap, annotatedDataUrl, humanAnnotationsJson, question)
+                val result =
+                    askBlocking(
+                        ai,
+                        cleanBitmap,
+                        annotatedDataUrl,
+                        humanAnnotationsJson,
+                        question,
+                        allowAnnotations,
+                    )
                 AssistantLogger.info(
                     "AI",
                     "ask success answerLength=${result.answer.length} annotationsLength=${result.annotationsJson.length}",
@@ -96,6 +106,7 @@ class AiEngine(
         annotatedDataUrl: String?,
         humanAnnotationsJson: String?,
         question: String,
+        allowAnnotations: Boolean,
     ): AiResult {
         val cleanDataUrl = ScreenCaptureManager.bitmapToJpegDataUrl(cleanBitmap)
         val humanJson = humanAnnotationsJson?.trim().orEmpty().ifEmpty { "[]" }
@@ -135,7 +146,14 @@ class AiEngine(
                         .put(
                             JSONObject()
                                 .put("role", "system")
-                                .put("content", SYSTEM_PROMPT),
+                                .put(
+                                    "content",
+                                    if (allowAnnotations) {
+                                        "$SYSTEM_PROMPT\n用户明确要求标注屏幕，请按需返回标注。"
+                                    } else {
+                                        "$SYSTEM_PROMPT\n重要：用户没有要求标注屏幕，annotations 必须返回空数组 []，只在 answer 中回答。"
+                                    },
+                                ),
                         ).put(JSONObject().put("role", "user").put("content", content)),
                 ).toString()
         val request =
@@ -187,14 +205,17 @@ class AiEngine(
                         }
                     }.trim()
                 if (text.isEmpty()) throw IllegalStateException("AI 返回内容为空")
-                return parseResponse(text)
+                return parseResponse(text, allowAnnotations)
             }
         } finally {
             activeCall.compareAndSet(call, null)
         }
     }
 
-    private fun parseResponse(raw: String): AiResult {
+    private fun parseResponse(
+        raw: String,
+        allowAnnotations: Boolean,
+    ): AiResult {
         var text = raw.trim()
         if (text.startsWith("```")) {
             val firstNewline = text.indexOf('\n')
@@ -209,7 +230,12 @@ class AiEngine(
             try {
                 val json = JSONObject(text.substring(start, end + 1))
                 val answer = json.optString("answer").trim()
-                val annotations = normalizeAnnotations(json.optJSONArray("annotations"))
+                val annotations =
+                    if (allowAnnotations) {
+                        normalizeAnnotations(json.optJSONArray("annotations"))
+                    } else {
+                        JSONArray()
+                    }
                 if (answer.isNotEmpty() || annotations.length() > 0) {
                     return AiResult(
                         answer = answer.ifEmpty { "请看屏幕上的标注。" },
@@ -375,10 +401,21 @@ class AiEngine(
         private const val MAX_ANNOTATIONS = 8
         private const val DEFAULT_COLOR = "#3964FE"
         private val JSON = "application/json; charset=utf-8".toMediaType()
+        private val ANNOTATION_INTENT =
+            Regex(
+                "标注|圈出|圈一下|画圈|画个?圈|箭头|标出|标记|指出|指示|指一下|在哪|哪里|哪个位置|点哪|按哪|点击哪|怎么点|highlight|mark|circle|arrow|annotate|annotation|draw|point out|indicate|where", 
+                RegexOption.IGNORE_CASE,
+            )
+
+        internal fun shouldAnnotate(question: String): Boolean {
+            val text = question.trim()
+            return text.isNotEmpty() && ANNOTATION_INTENT.containsMatchIn(text)
+        }
+
         private val SYSTEM_PROMPT =
             """
             你是屏幕辅助助手。用户会提供当前手机屏幕截图（可能包含编号的人工标注）和问题。
-            请用简洁中文回答，并指出屏幕上需要关注或点击的位置。
+            请用简洁中文回答。只有用户明确要求标注屏幕时，才在 annotations 中给出标注；否则 annotations 必须为空数组 []。
             只返回一个 JSON 对象，不要输出 Markdown 代码块或额外解释，格式如下：
             {"answer":"给用户的文字回答","annotations":[{"type":"circle","x":0.1,"y":0.2,"w":0.3,"h":0.2,"label":"1"},{"type":"arrow","x1":0.5,"y1":0.8,"x2":0.2,"y2":0.3,"label":"2"},{"type":"text","x":0.1,"y":0.1,"text":"说明文字"}]}
             规则：

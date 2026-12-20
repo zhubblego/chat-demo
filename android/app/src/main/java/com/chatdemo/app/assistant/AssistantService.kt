@@ -356,7 +356,9 @@ class AssistantService : Service() {
         val aiConfig = config?.ai
         AssistantLogger.info(
             "AssistantService",
-            "question start model=${aiConfig?.model ?: "none"} human=${humanJson.length} annotated=${!annotatedDataUrl.isNullOrBlank()} existingFrame=${existingFrame != null} question=${question.take(160)}",
+            "question start model=${aiConfig?.model ?: "none"} human=${humanJson.length} annotated=${!annotatedDataUrl.isNullOrBlank()} existingFrame=${existingFrame != null} question=${question.take(
+                160,
+            )}",
         )
         if (aiConfig == null) {
             AssistantLogger.warn("AssistantService", "question blocked: no AI config")
@@ -492,6 +494,7 @@ class AssistantService : Service() {
             publishState(phase = phase, message = "共享应用已回到前台")
             overlay?.setStatus("共享应用已回到前台", 1500)
         }
+        overlay?.reassertControls()
     }
 
     private fun handleDisplayChanged() {
@@ -505,6 +508,7 @@ class AssistantService : Service() {
         overlay?.clearAiOverlay()
         publishState(phase = phase, message = "屏幕方向已变化，已清除标注")
         overlay?.setStatus("屏幕方向已变化，已清除标注", 2500)
+        overlay?.reassertControls()
     }
 
     private fun cancelCurrentAi() {
