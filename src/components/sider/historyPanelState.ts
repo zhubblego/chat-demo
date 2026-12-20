@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
-/** 会话历史列表视图开关：底部「会话」标签或桌面左侧「会话」按钮切换 */
-export const useHistoryPanel = create(() => ({ open: false }))
+/** 会话历史首屏开关：默认首屏显示会话列表，进入对话页后关闭 */
+export const useHistoryPanel = create(() => ({ open: true }))
 
 export const openHistory = () => useHistoryPanel.setState({ open: true })
 

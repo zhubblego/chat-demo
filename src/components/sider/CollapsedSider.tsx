@@ -1,13 +1,9 @@
 import clsx from 'clsx'
-import {
-  IconEllipsisOutline16,
-  IconSettingsOutline16,
-  NewChatIcon,
-} from '../base/icons.js'
+import { IconEllipsisOutline16, IconSettingsOutline16, NewChatIcon } from '../base/icons.js'
 import { useTranslate } from '../../i18n/index.js'
 import { Menu } from '../base/Menu.js'
 import { openSettings } from '../settings/settingsDialogState.js'
-import { toggleHistory, useHistoryPanel } from './historyPanelState.js'
+import { openHistory, toggleHistory, useHistoryPanel } from './historyPanelState.js'
 import styles from './Sider.module.css'
 
 /** 桌面左侧常驻工具条：顶部会话列表切换、底部设置 */
@@ -58,7 +54,7 @@ export const MobileBottomBar = () => {
         className={clsx(styles.bottomBarTab, historyOpen && styles.bottomBarTabActive)}
         aria-label={t('historyTitle')}
         aria-pressed={historyOpen}
-        onClick={toggleHistory}
+        onClick={openHistory}
       >
         <span className={styles.bottomBarIcon}>
           <NewChatIcon />

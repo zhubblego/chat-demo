@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, type TouchEvent } from 'react'
 import { useTranslate } from '../i18n/index.js'
 import { useSettings } from '../services/settings.js'
 import { useIsMobile, useMobileViewport, usePreventPageScroll } from './viewport.js'
@@ -22,7 +22,7 @@ import { onUploadNotice } from '../services/attachments.js'
 import { Button } from '../components/base/Button.js'
 import { stopReadAloud } from '../services/speech/readAloud.js'
 import { MobileBottomBar, SideToolbar } from '../components/sider/CollapsedSider.js'
-import { closeHistory, useHistoryPanel } from '../components/sider/historyPanelState.js'
+import { closeHistory, openHistory, useHistoryPanel } from '../components/sider/historyPanelState.js'
 import { HistoryView } from '../components/sider/Sider.js'
 import styles from './App.module.css'
 
@@ -48,8 +48,44 @@ export const App = () => {
     state.activeId === null ? false : Object.hasOwn(state.streaming, state.activeId)
   )
   const activeId = useChatStore((state) => state.activeId)
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null)
 
   usePreventPageScroll(isMobile)
+
+  // 移动端对话页右滑返回会话首屏
+  const handleMainTouchStart = (event: TouchEvent<HTMLElement>) => {
+    if (!isMobile || historyOpen) {
+      return
+    }
+    const target = event.target as HTMLElement | null
+    if (target?.closest('textarea, input, select, [contenteditable="true"], [role="dialog"]')) {
+      touchStartRef.current = null
+      return
+    }
+    const touch = event.touches[0]
+    touchStartRef.current = touch ? { x: touch.clientX, y: touch.clientY } : null
+  }
+
+  const handleMainTouchEnd = (event: TouchEvent<HTMLElement>) => {
+    const start = touchStartRef.current
+    touchStartRef.current = null
+    if (!start || !isMobile || historyOpen) {
+      return
+    }
+    const touch = event.changedTouches[0]
+    if (!touch) {
+      return
+    }
+    const dx = touch.clientX - start.x
+    const dy = touch.clientY - start.y
+    if (dx > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      openHistory()
+    }
+  }
+
+  const handleMainTouchCancel = () => {
+    touchStartRef.current = null
+  }
 
   useEffect(() => {
     document.documentElement.lang = locale
@@ -74,7 +110,12 @@ export const App = () => {
     <>
       <div ref={frameRef} className={styles.frame}>
         {isMobile ? null : <SideToolbar />}
-        <main className={styles.main}>
+        <main
+          className={styles.main}
+          onTouchStart={handleMainTouchStart}
+          onTouchEnd={handleMainTouchEnd}
+          onTouchCancel={handleMainTouchCancel}
+        >
           {saveError ? (
             <div className={styles.saveError} role="alert">
               <span>{t('sessionSaveFailed')}</span>
@@ -124,7 +165,7 @@ export const App = () => {
             )}
           </div>
         </main>
-        {isMobile ? <MobileBottomBar /> : null}
+        {isMobile && historyOpen ? <MobileBottomBar /> : null}
         <SearchPanel />
       </div>
       <SettingsDialog />
