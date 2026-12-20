@@ -14,6 +14,8 @@ export const zh = {
   newChatAction: '新建对话',
   backToSessions: '返回会话列表',
   backToMore: '返回更多',
+  moreSettingsGroup: '设置',
+  moreDataGroup: '数据',
   untitledChat: '新对话',
   sessionLoading: '正在加载对话...',
   sessionListLoadFailed: '对话列表加载失败，请重试',

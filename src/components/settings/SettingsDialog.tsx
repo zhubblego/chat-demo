@@ -55,7 +55,7 @@ import { MobileHeader } from '../session/MobileHeader.js'
 import styles from './Settings.module.css'
 
 /**
- * 全屏设置页：更多页列出「通用设置」「数据管理」「模型设置」，点击进入对应全屏功能页。
+ * 全屏设置页：更多页按「设置」分组列出通用设置、模型设置，按「数据」分组列出数据管理，点击进入对应全屏功能页。
  * 通用设置含主题、语言、朗读音色、位置、HTTP 代理、在线更新；数据管理含导入、导出、删除；模型设置含自定义模型 API、ASR、TTS、联网搜索。
  */
 export const SettingsDialog = () => {
@@ -71,14 +71,30 @@ const PAGE_TITLES: Record<SettingsPage, TranslationKey> = {
   models: 'settingDialogAsideModelsOptionLabel',
 }
 
-const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode }[] = [
+type SectionItem = { value: SettingsSection; label: TranslationKey; icon: ReactNode }
+
+const sectionGroups: { label: TranslationKey; items: SectionItem[] }[] = [
   {
-    value: 'general',
-    label: 'settingDialogAsideGeneralOptionLabel',
-    icon: <IconSettingsOutline16 />,
+    label: 'moreSettingsGroup',
+    items: [
+      {
+        value: 'general',
+        label: 'settingDialogAsideGeneralOptionLabel',
+        icon: <IconSettingsOutline16 />,
+      },
+      {
+        value: 'models',
+        label: 'settingDialogAsideModelsOptionLabel',
+        icon: <IconLinkOutline16 />,
+      },
+    ],
   },
-  { value: 'data', label: 'settingDialogAsideDataOptionLabel', icon: <IconDataOutline16 /> },
-  { value: 'models', label: 'settingDialogAsideModelsOptionLabel', icon: <IconLinkOutline16 /> },
+  {
+    label: 'moreDataGroup',
+    items: [
+      { value: 'data', label: 'settingDialogAsideDataOptionLabel', icon: <IconDataOutline16 /> },
+    ],
+  },
 ]
 
 const SettingsContent = ({
@@ -211,19 +227,24 @@ const SettingsContent = ({
 
   const moreList = (
     <div className={styles.moreList}>
-      {sections.map((item) => (
-        <button
-          key={item.value}
-          type="button"
-          className={styles.moreItem}
-          onClick={() => openSettings(item.value)}
-        >
-          <span className={styles.moreItemIcon}>{item.icon}</span>
-          <span className={styles.moreItemLabel}>{t(item.label)}</span>
-          <span className={styles.moreItemChevron}>
-            <IconChevronRightOutline14 />
-          </span>
-        </button>
+      {sectionGroups.map((group) => (
+        <div key={group.label} className={styles.moreGroup}>
+          <div className={styles.moreGroupTitle}>{t(group.label)}</div>
+          {group.items.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              className={styles.moreItem}
+              onClick={() => openSettings(item.value)}
+            >
+              <span className={styles.moreItemIcon}>{item.icon}</span>
+              <span className={styles.moreItemLabel}>{t(item.label)}</span>
+              <span className={styles.moreItemChevron}>
+                <IconChevronRightOutline14 />
+              </span>
+            </button>
+          ))}
+        </div>
       ))}
     </div>
   )
@@ -239,17 +260,8 @@ const SettingsContent = ({
             }
           }}
         >
-          <div
-            className={styles.moreSheet}
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('more')}
-          >
-            <MobileHeader
-              title={t('more')}
-              onBack={handleClose}
-              backLabel={t('backToSessions')}
-            />
+          <div className={styles.moreSheet} role="dialog" aria-modal="true" aria-label={t('more')}>
+            <MobileHeader title={t('more')} onBack={handleClose} backLabel={t('backToSessions')} />
             <div className={styles.moreBody}>{moreList}</div>
           </div>
         </div>

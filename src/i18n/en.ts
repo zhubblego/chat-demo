@@ -16,6 +16,8 @@ export const en = {
   newChatAction: 'New chat',
   backToSessions: 'Back to chats',
   backToMore: 'Back to More',
+  moreSettingsGroup: 'Settings',
+  moreDataGroup: 'Data',
   untitledChat: 'New chat',
   sessionLoading: 'Loading chats...',
   sessionListLoadFailed: 'Unable to load the chat list. Please try again.',

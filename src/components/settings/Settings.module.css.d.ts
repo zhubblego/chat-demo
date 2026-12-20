@@ -4,6 +4,8 @@ declare const styles: {
   readonly moreSheet: string
   readonly moreBody: string
   readonly moreList: string
+  readonly moreGroup: string
+  readonly moreGroupTitle: string
   readonly moreItem: string
   readonly moreItemIcon: string
   readonly moreItemLabel: string
